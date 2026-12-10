@@ -18,6 +18,8 @@
          here from the path instead, and only for public pages. -->
     <script>
       (function () {
+        // Pages built with their own static canonical (dist/join/index.html) keep it.
+        if (document.querySelector('link[rel="canonical"]')) return;
         var p = location.pathname.replace(/\/+$/, '') || '/';
         if (!/^\/(join|qr|terms|stores\/[^/]+)?$/.test(p)) return;
         var l = document.createElement('link');
@@ -82,7 +84,7 @@
 
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div style="font-family:Verdana,Arial,Helvetica,sans-serif;padding:24px 20px;max-width:560px"><h1 style="font-size:24px;line-height:1.25;margin:0 0 8px">Delivr: delivery &amp; take away από τα μαγαζιά της περιοχής σου</h1><p style="font-size:14px;margin:0">Φαγητό, καφές και ψώνια από τοπικά καταστήματα, με delivery ή take away. Πληρώνεις στο κατάστημα ή στην παράδοση.</p></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
