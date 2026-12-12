@@ -226,8 +226,11 @@ serve(async (req) => {
           // /t/<public_token> (works without login); otherwise /orders.
           const { data: settings } = await supabase
             .from('platform_settings').select('app_url').eq('id', 1).maybeSingle()
-          const appUrl = String(settings?.app_url || Deno.env.get('APP_URL') || 'https://delivr-ten.vercel.app')
-            .replace(/\/$/, '')
+          // app_url defaults to localhost in the schema: never put that in a customer email.
+          const isPublic = (u?: string | null) => !!u && !/\/\/(localhost|127\.0\.0\.1)/.test(u)
+          const appUrl = String(
+            [settings?.app_url, Deno.env.get('APP_URL')].find(isPublic) ?? 'https://delivr-ten.vercel.app',
+          ).replace(/\/$/, '')
           const { data: orderRow } = await supabase
             .from('orders').select('public_token, user_id').eq('id', String(data.orderId)).maybeSingle()
           // The token opens the order without login: give it only to the order's own customer.
