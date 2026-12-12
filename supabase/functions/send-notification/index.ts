@@ -222,6 +222,18 @@ serve(async (req) => {
       if (prefs.email && data.orderId && data.status) {
         const { data: userEmail } = await supabase.auth.admin.getUserById(userId)
         if (userEmail?.user?.email) {
+          // Tracking link: the app has no /track route. The real tracking page is
+          // /t/<public_token> (works without login); otherwise /orders.
+          const { data: settings } = await supabase
+            .from('platform_settings').select('app_url').eq('id', 1).maybeSingle()
+          const appUrl = String(settings?.app_url || Deno.env.get('APP_URL') || 'https://delivr-ten.vercel.app')
+            .replace(/\/$/, '')
+          const { data: orderRow } = await supabase
+            .from('orders').select('public_token, user_id').eq('id', String(data.orderId)).maybeSingle()
+          // The token opens the order without login: give it only to the order's own customer.
+          const trackingUrl = orderRow?.public_token && orderRow.user_id === userId
+            ? `${appUrl}/t/${encodeURIComponent(String(orderRow.public_token))}`
+            : `${appUrl}/orders`
           const html = orderStatusEmailHTML({
             customerName: profile?.full_name ?? 'Φίλε',
             storeName:    data.storeName ?? 'Κατάστημα',
@@ -229,7 +241,7 @@ serve(async (req) => {
             status:       data.status,
             total:        Number(data.total ?? 0),
             eta:          data.eta,
-            trackingUrl:  `${Deno.env.get('APP_URL') ?? 'https://delivr.app'}/track/${encodeURIComponent(String(data.orderId))}`,
+            trackingUrl,
           })
           results.email = await sendEmail(
             userEmail.user.email,
