@@ -9,6 +9,7 @@ const SECTIONS: { h: TKey; p: TKey }[] = [
   { h: 'terms.prices.h',  p: 'terms.prices.p'  },
   { h: 'terms.cancel.h',  p: 'terms.cancel.p'  },
   { h: 'terms.data.h',    p: 'terms.data.p'    },
+  { h: 'terms.device.h',  p: 'terms.device.p'  },
   { h: 'terms.contact.h', p: 'terms.contact.p' },
 ]
 

@@ -37,7 +37,8 @@ async function start() {
         <BrowserRouter>
           <I18nProvider>
             <App />
-            <Analytics />
+            {/* Tracking/confirm links carry a secret token: never send it to analytics. */}
+            <Analytics beforeSend={e => ({ ...e, url: e.url.replace(/\/(t|s)\/[^/?#]+/, '/$1/[token]') })} />
             <Toaster
               position="top-center"
               toastOptions={{
