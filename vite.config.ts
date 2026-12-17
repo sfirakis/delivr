@@ -85,6 +85,20 @@ export function pageHtml(html: string, page: (typeof STATIC_PAGES)[number]): str
     )
 }
 
+/**
+ * The home page with a static canonical and og:url, for crawlers that skip JS.
+ * The untouched shell (canonical set by the inline script per path) is kept as
+ * dist/app.html, and vercel.json sends every other SPA route there, so /qr,
+ * /terms, /stores/... never inherit the home canonical.
+ */
+export function homeHtml(html: string): string {
+  const url = `${SITE}/`
+  return html.replace(
+    /<title>[^<]*<\/title>/,
+    (m) => `${m}\n    <link rel="canonical" href="${url}" />\n    <meta property="og:url" content="${url}" />`,
+  )
+}
+
 function staticPages(): Plugin {
   let outDir = 'dist'
   return {
@@ -100,6 +114,8 @@ function staticPages(): Plugin {
         fs.mkdirSync(dir, { recursive: true })
         fs.writeFileSync(path.join(dir, 'index.html'), pageHtml(html, page))
       }
+      fs.writeFileSync(path.join(outDir, 'app.html'), html)
+      fs.writeFileSync(path.join(outDir, 'index.html'), homeHtml(html))
     },
   }
 }
