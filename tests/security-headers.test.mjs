@@ -1,4 +1,4 @@
-// Run: node --test tests/
+// Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,7 +12,9 @@ const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url
 
 test("vercel.json keeps the 4 rewrites", () => {
   assert.equal(config.rewrites.length, 4);
-  assert.equal(config.rewrites[0].source, "/join");
+  const sources = config.rewrites.map((r) => r.source);
+  assert.ok(sources.includes("/join"));
+  assert.ok(sources.includes("/"));
 });
 
 test("vercel.json sends the basic security headers on all paths", () => {
