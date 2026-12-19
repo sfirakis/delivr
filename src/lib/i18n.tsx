@@ -178,7 +178,9 @@ const dict = {
     'terms.cancel.p': 'Για ακύρωση ή αλλαγή, επικοινώνησε απευθείας με το κατάστημα από τη σελίδα της παραγγελίας, το συντομότερο δυνατό.',
     'terms.data.h': '5. Προσωπικά δεδομένα (GDPR)',
     'terms.data.p': 'Για κάθε παραγγελία συλλέγουμε όνομα, τηλέφωνο, προαιρετικά email, τα προϊόντα και τη διεύθυνση του καταλύματος. Τα στοιχεία αυτά διαβιβάζονται στο κατάστημα (και στον διανομέα, όπου υπάρχει) αποκλειστικά για την εκτέλεση της παραγγελίας — ποτέ για διαφήμιση και ποτέ σε τρίτους. Διατηρούνται όσο απαιτείται για λογιστικούς λόγους. Έχεις δικαίωμα πρόσβασης, διόρθωσης και διαγραφής: γράψε μας και το τακτοποιούμε.',
-    'terms.contact.h': '6. Επικοινωνία',
+    'terms.device.h': '6. Αποθήκευση στη συσκευή & στατιστικά',
+    'terms.device.p': 'Δεν χρησιμοποιούμε cookies διαφήμισης ή παρακολούθησης. Στη συσκευή σου (τοπική αποθήκευση του browser) κρατάμε μόνο όσα χρειάζεται η εφαρμογή: τη γλώσσα, τις παραγγελίες σου σε αυτή τη συσκευή και, για να μην τα ξαναγράφεις, το όνομα, το τηλέφωνο και το email της τελευταίας παραγγελίας. Για τους συνεργάτες κρατάμε επίσης τη σύνδεσή τους και το πρόχειρο της εγγραφής. Τα σβήνεις όποτε θέλεις καθαρίζοντας τα δεδομένα του browser. Όταν σκανάρεις ένα QR, καταγράφουμε τον τύπο browser, τη γλώσσα και από πού ήρθες, για να ξέρουμε πόσο χρησιμοποιείται κάθε QR. Για στατιστικά επισκεψιμότητας χρησιμοποιούμε το Vercel Web Analytics, που δεν βάζει cookies και μετρά μόνο συνολικά νούμερα (σελίδες, από πού ήρθες, χώρα, browser, λειτουργικό και τύπο συσκευής), χωρίς να σε αναγνωρίζει.',
+    'terms.contact.h': '7. Επικοινωνία',
     'terms.contact.p': 'Για οτιδήποτε αφορά τους όρους ή τα δεδομένα σου, χρησιμοποίησε τα στοιχεία επικοινωνίας που εμφανίζονται στην παραγγελία σου.',
 
     // landing
@@ -413,7 +415,9 @@ const dict = {
     'terms.cancel.p': 'To cancel or change an order, contact the store directly from your order page as soon as possible.',
     'terms.data.h': '5. Personal data (GDPR)',
     'terms.data.p': 'For each order we collect your name, phone, optional email, the items and the address of the property. These details are passed to the store (and to the courier, where there is one) solely to fulfil the order — never for marketing and never to third parties. They are kept for as long as accounting rules require. You have the right to access, correct and delete them: write to us and we will take care of it.',
-    'terms.contact.h': '6. Contact',
+    'terms.device.h': '6. Storage on your device & statistics',
+    'terms.device.p': 'We use no advertising or tracking cookies. On your device (the browser\'s local storage) we keep only what the app needs: your language, your orders on this device and, so you do not have to type them again, the name, phone and email of your last order. For partners we also keep their sign-in and their sign-up draft. You can delete them at any time by clearing your browser data. When you scan a QR code we record your browser type, language and where you came from, so we know how much each QR code is used. For visitor statistics we use Vercel Web Analytics, which sets no cookies and counts only totals (pages, where you came from, country, browser, operating system and device type) without identifying you.',
+    'terms.contact.h': '7. Contact',
     'terms.contact.p': 'For anything about these terms or your data, use the contact details shown on your order.',
 
     'landing.partner': 'Are you a partner? Sign in',

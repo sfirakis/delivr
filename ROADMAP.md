@@ -177,6 +177,11 @@
 
 ## Log
 
+- 2026-12-10: Ασφάλεια εξαρτήσεων χωρίς major (branch `chore/npm-audit-fix`, PR #18):
+  μόνο `package-lock.json` (react-router 6.30.6, @remix-run/router 1.23.4, ws 8.23.2).
+  Ευπάθειες production 4 → 2· μένει η σειρά react-router v6 (high, θέλει v7 major,
+  ξεχωριστό PR). `tsc`, `vite build`, `eslint` ✅. Το preview της Vercel δεν έχει
+  VITE_SUPABASE_* (μόνο Production), άρα η δοκιμή σαν πελάτης γίνεται τοπικά ή στο live.
 - 2026-10-30: Μόνο συνδρομή (018, branch `feat/subscription-tiers`, draft PR):
   Basic/Pro/Plus/Premium 0/39/79/150€ για 15/100/250/500 παραγγελίες, μετρητής
   μήνα + αυτόματη αλλαγή πακέτου, μετρητά ή κάρτα στην παράδοση/ταμείο.
