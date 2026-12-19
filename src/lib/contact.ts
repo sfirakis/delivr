@@ -6,8 +6,8 @@
  * The mailbox delivr@actionweb.gr is opened by George in cPanel, like the
  * auditbnb@ / staylink@ ones. No phone line until there is a real number.
  *
- * Not the same as platform_settings.support_email (live: hello@auditbnb.com
- * from 011b), which notify-order also copies on order emails — changing that
- * is a separate decision.
+ * platform_settings.support_email (which notify-order copies on order emails
+ * and uses as Reply-To) is the same mailbox since migration 020 (19/12/2026;
+ * 011b had set hello@auditbnb.com). An admin can still change it in Settings.
  */
 export const DELIVR_CONTACT_EMAIL = 'delivr@actionweb.gr'
