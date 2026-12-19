@@ -19,6 +19,14 @@
 
 ## 🎯 Τώρα — Open marketplace (2026-10-30)
 
+- ✅ **19/12/2026 — ΔΟΥ για τιμολόγιο + support email (PR #24, 438c5ea).** Το Checkout
+  ζητά προαιρετικά ΔΟΥ (custom field `doy`) δίπλα στο ΑΦΜ· το `stripe-webhook` αντιγράφει
+  `doy` + `company` στη συνδρομή (μόνο με ΑΦΜ) για τις ανανεώσεις του CentralBilling, timeout 8″,
+  σφάλμα = μόνο log. Το ΑΦΜ μένει στα tax_ids του πελάτη. Migration `020_support_email_delivr`
+  **στη live βάση 19/12** (`hello@auditbnb.com` → `delivr@actionweb.gr`· backup: η παλιά τιμή,
+  updated_at 2026-08-25). ⬜ Οι live `plan-billing`/`stripe-webhook` τρέχουν ακόμα την 57aaee8
+  (αδρανείς χωρίς κλειδιά): **redeploy και των δύο μαζί με τα κλειδιά** (`stripe-webhook --no-verify-jwt`).
+
 - 🔄 **Πληρωμή πακέτων με κάρτα (18/11/2026, `feat/plan-billing`, PR ανοιχτό):**
   Stripe Checkout σε subscription mode ανά πακέτο (Pro/Plus/Premium,
   `STRIPE_PRICE_*`, τιμή + ΦΠΑ 24% exclusive), `stripe-webhook` (υπογραφή,
