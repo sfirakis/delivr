@@ -384,6 +384,7 @@ await step('Checkout: subscription mode, app=delivr + plan + store_id on session
     'subscription_data[default_tax_rates][0]': 'txr_test_vat24', 'tax_id_collection[enabled]': 'true',
     'custom_fields[0][key]': 'doy', 'custom_fields[0][type]': 'text', 'custom_fields[0][optional]': 'true',
     'custom_fields[0][label][type]': 'custom', 'custom_fields[0][label][custom]': 'ΔΟΥ (για τιμολόγιο)',
+    'custom_fields[0][text][maximum_length]': '80',
     success_url: 'https://delivr.example/merchant?billing=success', cancel_url: 'https://delivr.example/merchant?billing=cancel',
   }
   for (const [k, v] of Object.entries(expect)) assert(s.get(k) === v, `${k} = ${s.get(k)} (want ${v})`)
@@ -542,6 +543,8 @@ await step('Invoice details: ΔΟΥ + company from a business checkout go to the
   const m = billingMetadataFromSession(business)
   assert(JSON.stringify(m) === JSON.stringify({ doy: 'ΔΟΥ Ηρακλείου', company: 'Σουβλάκι ΙΚΕ' }), JSON.stringify(m))
   assert(billingMetadataFromSession(checkoutDone({ customer_details: { name: 'Ιδιώτης', tax_ids: [] } })) === null, 'receipt: nothing to copy')
+  assert(billingMetadataFromSession(checkoutDone({ custom_fields: [{ key: 'doy', text: { value: 'ΔΟΥ Χανίων' } }],
+    customer_details: { name: 'Ιδιώτης', tax_ids: [] } })) === null, 'ΔΟΥ without ΑΦΜ: still a receipt')
   assert(billingMetadataFromSession({ ...business, metadata: { app: 'rentflow' } }) === null, 'another product')
 
   const { stripe, calls } = mockStripe(PRICES)

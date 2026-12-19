@@ -187,16 +187,16 @@ export const TAX_OFFICE_FIELD = {
 /** `doy` / `company` of a completed Delivr checkout for the subscription metadata, or null. */
 export function billingMetadataFromSession(s: Obj): Record<string, string> | null {
   if (s?.metadata?.app !== STRIPE_APP || s?.mode !== 'subscription') return null
+  const cd: Obj = s.customer_details ?? {}
+  const taxIds: Obj[] = Array.isArray(cd.tax_ids) ? cd.tax_ids : []
+  // Only for a business purchase (with ΑΦΜ); otherwise a receipt in the buyer's name.
+  if (!taxIds.some(t => String(t?.value ?? '').trim() !== '')) return null
   const out: Record<string, string> = {}
   const fields: Obj[] = Array.isArray(s.custom_fields) ? s.custom_fields : []
   const doy = String(fields.find(f => f?.key === TAX_OFFICE_FIELD.key)?.text?.value ?? '').trim()
   if (doy) out.doy = doy.slice(0, 80)
-  const cd: Obj = s.customer_details ?? {}
-  const taxIds: Obj[] = Array.isArray(cd.tax_ids) ? cd.tax_ids : []
-  const hasTaxId = taxIds.some(t => String(t?.value ?? '').trim() !== '')
-  // Company name only for a business purchase (with ΑΦΜ); otherwise a receipt in the buyer's name.
-  const company = String(cd.business_name || (hasTaxId ? cd.name : '') || '').trim()
-  if (company && hasTaxId) out.company = company.slice(0, 500)
+  const company = String(cd.business_name || cd.name || '').trim()
+  if (company) out.company = company.slice(0, 500)
   return Object.keys(out).length ? out : null
 }
 
@@ -315,7 +315,8 @@ export async function handleStripeWebhook(opts: {
     const meta = billingMetadataFromSession(event?.data?.object ?? {})
     if (meta) {
       try {
-        await opts.stripe('POST', `/v1/subscriptions/${encodeURIComponent(d.apply.subscription)}`, { metadata: meta })
+        await opts.stripe('POST', `/v1/subscriptions/${encodeURIComponent(d.apply.subscription)}`, { metadata: meta },
+                           { timeoutMs: 8000 })   // a slow Stripe must not make the webhook late
       } catch (err) {
         console.error('stripe-webhook: invoice details not copied to the subscription', String((err as Error)?.message ?? err))
       }
@@ -326,7 +327,7 @@ export async function handleStripeWebhook(opts: {
 
 // ── Stripe REST (form-encoded) ──────────────────────────────────────────
 export type StripeCall = (method: 'GET' | 'POST', path: string, params?: Record<string, unknown>,
-                          opts?: { idempotencyKey?: string }) => Promise<Obj>
+                          opts?: { idempotencyKey?: string; timeoutMs?: number }) => Promise<Obj>
 
 /** Stripe's bracket form encoding: a[b][0][c]=v */
 export function formEncode(params: Record<string, unknown>): string {
@@ -358,6 +359,7 @@ export function stripeCaller(fetchImpl: typeof fetch, secretKey: string): Stripe
         ...(opts?.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
       },
       body: method === 'POST' ? body : undefined,
+      ...(opts?.timeoutMs ? { signal: AbortSignal.timeout(opts.timeoutMs) } : {}),
     })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(`stripe_${res.status}: ${json?.error?.code ?? json?.error?.type ?? 'error'}`)
