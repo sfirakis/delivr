@@ -14,6 +14,7 @@ import { makeDb, applyFile, as } from './pglite-db.mjs'
 import { randomBytes } from 'node:crypto'
 import {
   readConfig, handleStripeWebhook, signStripePayload, startCheckout, startPortal, stripeCaller,
+  billingMetadataFromSession, TAX_OFFICE_FIELD,
 } from '../../supabase/functions/_shared/planBilling.ts'
 
 const OWNER = '00000000-0000-4000-8000-0000000000a1'
@@ -338,6 +339,7 @@ function mockStripe(prices, { taxRate = TAX_RATE, subs = [], open = [] } = {}) {
     if (u.pathname === '/v1/subscriptions' && init.method === 'GET') return ok({ data: subs })
     if (u.pathname === '/v1/checkout/sessions' && init.method === 'GET') return ok({ data: open })
     if (/\/v1\/checkout\/sessions\/[^/]+\/expire$/.test(u.pathname)) return ok({ status: 'expired' })
+    if (/^\/v1\/subscriptions\/[^/]+$/.test(u.pathname) && init.method === 'POST') return ok({ id: u.pathname.split('/').pop() })
     if (u.pathname === '/v1/customers') return ok({ id: 'cus_new_S3' })
     if (u.pathname === '/v1/checkout/sessions') return ok({ id: 'cs_new', url: 'https://checkout.stripe.test/c/cs_new' })
     if (u.pathname === '/v1/billing_portal/sessions') return ok({ url: 'https://billing.stripe.test/p/1' })
@@ -380,6 +382,8 @@ await step('Checkout: subscription mode, app=delivr + plan + store_id on session
     'subscription_data[metadata][app]': 'delivr', 'subscription_data[metadata][plan]': 'plus',
     'subscription_data[metadata][store_id]': S3, 'subscription_data[trial_period_days]': '14',
     'subscription_data[default_tax_rates][0]': 'txr_test_vat24', 'tax_id_collection[enabled]': 'true',
+    'custom_fields[0][key]': 'doy', 'custom_fields[0][type]': 'text', 'custom_fields[0][optional]': 'true',
+    'custom_fields[0][label][type]': 'custom', 'custom_fields[0][label][custom]': 'ΔΟΥ (για τιμολόγιο)',
     success_url: 'https://delivr.example/merchant?billing=success', cancel_url: 'https://delivr.example/merchant?billing=cancel',
   }
   for (const [k, v] of Object.entries(expect)) assert(s.get(k) === v, `${k} = ${s.get(k)} (want ${v})`)
@@ -528,6 +532,42 @@ await step('D7 invoice events without a subscription id are ignored', async () =
   assert(r1.body.ignored === 'no_subscription', JSON.stringify(r1.body))
   const r2 = await send(event('invoice.payment_failed', invoice({ subscription: null })))
   assert(r2.body.ignored === 'no_subscription', JSON.stringify(r2.body))
+})
+
+await step('Invoice details: ΔΟΥ + company from a business checkout go to the subscription metadata; ΑΦΜ stays on the customer', async () => {
+  assert(TAX_OFFICE_FIELD.label.custom.length <= 50, 'Stripe label limit')
+  const business = checkoutDone({ id: 'cs_inv', subscription: 'sub_test_S1',
+    custom_fields: [{ key: 'doy', text: { value: ' ΔΟΥ Ηρακλείου ' } }],
+    customer_details: { name: 'Νίκος', business_name: 'Σουβλάκι ΙΚΕ', tax_ids: [{ type: 'eu_vat', value: 'EL123456789' }] } })
+  const m = billingMetadataFromSession(business)
+  assert(JSON.stringify(m) === JSON.stringify({ doy: 'ΔΟΥ Ηρακλείου', company: 'Σουβλάκι ΙΚΕ' }), JSON.stringify(m))
+  assert(billingMetadataFromSession(checkoutDone({ customer_details: { name: 'Ιδιώτης', tax_ids: [] } })) === null, 'receipt: nothing to copy')
+  assert(billingMetadataFromSession({ ...business, metadata: { app: 'rentflow' } }) === null, 'another product')
+
+  const { stripe, calls } = mockStripe(PRICES)
+  const raw = event('checkout.session.completed', business)
+  const r = await handleStripeWebhook({ raw, signature: await signStripePayload(raw, WHSEC, now()), cfg, nowSec: now(), apply, stripe })
+  assert(r.status === 200, JSON.stringify(r.body))
+  const upd = calls.find(c => c.method === 'POST' && c.path === '/v1/subscriptions/sub_test_S1')
+  assert(upd?.params.get('metadata[doy]') === 'ΔΟΥ Ηρακλείου' && upd.params.get('metadata[company]') === 'Σουβλάκι ΙΚΕ', 'metadata copied')
+  assert(upd.params.get('metadata[vatid]') === null, 'ΑΦΜ not copied')
+
+  // a Stripe error is logged, never a retry (the plan is already applied)
+  const failing = stripeCaller(async () => new Response('{}', { status: 500 }), ENV.STRIPE_SECRET_KEY)
+  const raw2 = event('checkout.session.completed', business)
+  const r2 = await handleStripeWebhook({ raw: raw2, signature: await signStripePayload(raw2, WHSEC, now()), cfg, nowSec: now(), apply, stripe: failing })
+  assert(r2.status === 200, JSON.stringify(r2.body))
+})
+
+await step('020: support_email moves from hello@auditbnb.com to delivr@actionweb.gr (an admin edit is kept)', async () => {
+  const fresh = await makeDb({ upTo: 19 })
+  await fresh.exec(`INSERT INTO platform_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+                    UPDATE platform_settings SET support_email = 'hello@auditbnb.com' WHERE id = 1`)
+  await applyFile(fresh, '020_support_email_delivr.sql')
+  assert((await fresh.query('SELECT support_email FROM platform_settings WHERE id = 1')).rows[0].support_email === 'delivr@actionweb.gr', 'moved')
+  await fresh.exec(`UPDATE platform_settings SET support_email = 'owner@shop.test' WHERE id = 1`)
+  await applyFile(fresh, '020_support_email_delivr.sql')
+  assert((await fresh.query('SELECT support_email FROM platform_settings WHERE id = 1')).rows[0].support_email === 'owner@shop.test', 'kept')
 })
 
 console.log(`\n${failed === 0 ? '✅' : '❌'} stripe-billing: ${passed}/${passed + failed}`)
