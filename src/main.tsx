@@ -37,8 +37,9 @@ async function start() {
         <BrowserRouter>
           <I18nProvider>
             <App />
-            {/* Tracking/confirm links carry a secret token: never send it to analytics. */}
-            <Analytics beforeSend={e => ({ ...e, url: e.url.replace(/\/(t|s)\/[^/?#]+/, '/$1/[token]') })} />
+            {/* Tracking/confirm links carry a secret token: never send it to analytics.
+                Same for the #fragment, where the password-reset link carries its session. */}
+            <Analytics beforeSend={e => ({ ...e, url: e.url.replace(/#.*$/, '').replace(/\/(t|s)\/[^/?#]+/, '/$1/[token]') })} />
             <Toaster
               position="top-center"
               toastOptions={{

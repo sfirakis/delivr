@@ -1,25 +1,63 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Spinner } from '@/components/ui'
 import DelivrLogo from '@/components/brand/DelivrLogo'
 import toast from 'react-hot-toast'
+import { supabase } from '@/lib/supabase'
+import { forgotOutcome, isValidEmail, resetRedirectUrl, RESEND_COOLDOWN_S } from '@/lib/passwordReset'
+
+type Mode = 'signin' | 'signup' | 'forgot'
 
 export default function AuthPage() {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin')
-  const [loading, setLoading] = useState(false)
-  const [form, setForm] = useState({ email: '', password: '', fullName: '' })
-
-  const { signIn, signUp, signInWithGoogle } = useAuthStore()
   const navigate = useNavigate()
   const location = useLocation()
+  // /auth/reset sends an expired link here with the «Ξέχασα κωδικό» form open.
+  const [mode, setMode] = useState<Mode>((location.state as any)?.mode === 'forgot' ? 'forgot' : 'signin')
+  const [loading, setLoading] = useState(false)
+  const [form, setForm] = useState({ email: '', password: '', fullName: '' })
+  const [sentTo, setSentTo] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
+
+  const { signIn, signUp, signInWithGoogle } = useAuthStore()
   // /home belonged to the retired customer app; partners land on their dashboard.
   const from = (location.state as any)?.from?.pathname ?? '/merchant'
 
   const update = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }))
 
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const t = setTimeout(() => setCooldown(c => c - 1), 1000)
+    return () => clearTimeout(t)
+  }, [cooldown])
+
+  /**
+   * «Ξέχασα κωδικό»: Supabase e-mails a one-time link (60 minutes) to /auth/reset.
+   * Same message whether the address has an account or not.
+   */
+  const handleForgot = async () => {
+    if (!isValidEmail(form.email)) { toast.error('Γράψε ένα σωστό email'); return }
+    setLoading(true)
+    let outcome: 'sent' | 'offline'
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(form.email.trim(), {
+        redirectTo: resetRedirectUrl(window.location.origin),
+      })
+      outcome = forgotOutcome(error)
+    } catch {
+      outcome = 'offline'
+    }
+    setLoading(false)
+    if (outcome === 'offline') { toast.error('Δεν υπάρχει σύνδεση. Δοκίμασε ξανά.'); return }
+    setSentTo(true)
+    setCooldown(RESEND_COOLDOWN_S)
+  }
+
+  const switchMode = (m: Mode) => { setMode(m); setSentTo(false) }
+
   const handleSubmit = async () => {
+    if (mode === 'forgot') return handleForgot()
     if (!form.email || !form.password) { toast.error('Συμπλήρωσε email & κωδικό'); return }
     setLoading(true)
     try {
@@ -44,17 +82,58 @@ export default function AuthPage() {
       <div className="bg-ink-1 px-8 pt-16 pb-10 flex-shrink-0">
         <h1 className="mb-3"><DelivrLogo variant="full" tone="dark" size="lg" /></h1>
         <p className="text-ink-3 text-sm">
-          {mode === 'signin' ? 'Καλώς ήρθες πίσω 👋' : 'Δημιούργησε λογαριασμό 🚀'}
+          {mode === 'signin' ? 'Καλώς ήρθες πίσω 👋' : mode === 'signup' ? 'Δημιούργησε λογαριασμό 🚀' : 'Νέος κωδικός με email'}
         </p>
       </div>
 
       {/* Form */}
       <div className="flex-1 px-6 pt-8 pb-6 overflow-y-auto space-y-4">
 
+        {mode === 'forgot' ? (
+          <form className="space-y-4" noValidate
+            onSubmit={e => { e.preventDefault(); void handleForgot() }}>
+            <div>
+              <h2 className="font-display font-bold text-lg text-ink-1">Ξέχασα κωδικό</h2>
+              <p className="text-sm text-ink-2 mt-1">
+                Γράψε το email του λογαριασμού σου. Θα σου στείλουμε σύνδεσμο για να ορίσεις νέο κωδικό.
+              </p>
+              <p className="text-xs text-ink-3 mt-1">Forgot your password? Enter your e-mail and we will send you a link.</p>
+            </div>
+
+            <div>
+              <label className="input-label" htmlFor="forgot-email">Email</label>
+              <div className="input-wrapper">
+                <span className="text-ink-3">✉️</span>
+                <input id="forgot-email" className="input-field" type="email" placeholder="Το email σου"
+                  value={form.email} onChange={update('email')} autoComplete="email" inputMode="email" />
+              </div>
+            </div>
+
+            {sentTo && (
+              <div role="status" className="rounded-2xl bg-green-50 border border-green-200 px-4 py-3 text-sm text-green-800">
+                Αν υπάρχει λογαριασμός με αυτό το email, θα λάβεις σε λίγα λεπτά σύνδεσμο για νέο κωδικό.
+                Ο σύνδεσμος ισχύει 60 λεπτά και μία φορά. Δες και τα ανεπιθύμητα (spam).
+                <span className="block text-xs mt-1 text-green-700">
+                  If an account exists for this e-mail, a reset link is on its way (valid for 60 minutes).
+                </span>
+              </div>
+            )}
+
+            <button type="submit" className="btn btn-primary btn-lg" disabled={loading || cooldown > 0}>
+              {loading ? <Spinner size={20} color="white" />
+                : cooldown > 0 ? `Ξανά σε ${cooldown}″` : 'Στείλε μου σύνδεσμο'}
+            </button>
+
+            <button type="button" className="text-sm text-brand font-medium block mx-auto"
+              onClick={() => switchMode('signin')}>
+              ← Πίσω στη σύνδεση
+            </button>
+          </form>
+        ) : (<>
         {/* Mode toggle */}
         <div className="flex bg-surface-2 rounded-full p-1 gap-1">
           {(['signin','signup'] as const).map(m => (
-            <button key={m} onClick={() => setMode(m)}
+            <button key={m} onClick={() => switchMode(m)}
               className={`flex-1 py-2.5 rounded-full text-sm font-semibold transition-all
                 ${mode === m ? 'bg-brand text-white' : 'text-ink-2'}`}>
               {m === 'signin' ? 'Σύνδεση' : 'Εγγραφή'}
@@ -92,8 +171,9 @@ export default function AuthPage() {
         </div>
 
         {mode === 'signin' && (
-          <button className="text-sm text-brand font-medium self-end block ml-auto">
-            Ξέχασες τον κωδικό;
+          <button type="button" className="text-sm text-brand font-medium self-end block ml-auto"
+            onClick={() => switchMode('forgot')}>
+            Ξέχασα κωδικό;
           </button>
         )}
 
@@ -118,6 +198,7 @@ export default function AuthPage() {
           </svg>
           Συνέχεια με Google
         </button>
+        </>)}
 
         <p className="text-xs text-ink-3 text-center pb-4">
           Με τη σύνδεση αποδέχεσαι τους{' '}

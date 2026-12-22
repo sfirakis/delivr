@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { markRecovery } from '@/lib/recovery'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string
@@ -18,6 +19,12 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   realtime: {
     params: { eventsPerSecond: 10 },
   },
+})
+
+// «Ξέχασα κωδικό»: the e-mail link fires PASSWORD_RECOVERY during start-up,
+// before any component listens. Subscribe here, at module load, so it is kept.
+supabase.auth.onAuthStateChange(event => {
+  if (event === 'PASSWORD_RECOVERY') markRecovery()
 })
 
 // Helpers

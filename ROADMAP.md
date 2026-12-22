@@ -19,6 +19,12 @@
 
 ## 🎯 Τώρα — Open marketplace (2026-10-30)
 
+- 🔄 **22/12/2026 — «Ξέχασα κωδικό» (branch `feat/password-reset`, PR ανοιχτό).** Στο `/auth` (κοινή
+  σύνδεση admin/καταστημάτων/οδηγών) → email μέσω Supabase Auth (`resetPasswordForEmail`) → `/auth/reset`
+  «Νέος κωδικός» (≥10 χαρακτήρες, `updateUser`, μετά `signOut({ scope: 'others' })`). Ίδιο μήνυμα είτε υπάρχει
+  λογαριασμός είτε όχι. ⬜ Για live: Redirect URL `https://delivr-ten.vercel.app/auth/reset` + Custom SMTP
+  (delivr@actionweb.gr) + ελληνικό template στο Supabase Auth (καμία auth email δεν έχει σταλεί ποτέ ως τώρα).
+
 - ✅ **19/12/2026 — ΔΟΥ για τιμολόγιο + support email (PR #24, 438c5ea).** Το Checkout
   ζητά προαιρετικά ΔΟΥ (custom field `doy`) δίπλα στο ΑΦΜ· το `stripe-webhook` αντιγράφει
   `doy` + `company` στη συνδρομή (μόνο με ΑΦΜ) για τις ανανεώσεις του CentralBilling, timeout 8″,

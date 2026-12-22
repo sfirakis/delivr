@@ -33,11 +33,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     set({ loading: false })
 
-    // Listen for auth changes
-    supabase.auth.onAuthStateChange(async (_event, session) => {
+    // Listen for auth changes. Never await a Supabase call inside this callback:
+    // auth-js runs it while holding its lock (e.g. during updateUser on the
+    // «Νέος κωδικός» page) and the query would wait for that lock forever.
+    supabase.auth.onAuthStateChange((_event, session) => {
       set({ session, user: session?.user ?? null })
       if (session?.user) {
-        await get().fetchProfile()
+        setTimeout(() => { void get().fetchProfile() }, 0)
       } else {
         set({ profile: null })
       }
@@ -67,6 +69,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signIn: async (email, password) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) throw error
+    // As before: the dashboard opens with the role already known.
+    await get().fetchProfile()
   },
 
   signInWithGoogle: async () => {
