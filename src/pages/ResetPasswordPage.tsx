@@ -23,7 +23,7 @@ export default function ResetPasswordPage() {
   const navigate = useNavigate()
   const { session, loading: authLoading } = useAuthStore()
   const [linkError] = useState(() => recoveryLinkError(window.location.hash, window.location.search))
-  const [recovery, setRecovery] = useState(() => isRecoveryActive())
+  const [, setRecoveryTick] = useState(0)
   const [graceOver, setGraceOver] = useState(false)
   const [form, setForm] = useState({ password: '', confirm: '' })
   const [show, setShow] = useState(false)
@@ -31,7 +31,11 @@ export default function ResetPasswordPage() {
   const [problem, setProblem] = useState<string | null>(null)
   const [sessionLost, setSessionLost] = useState(false)
 
-  useEffect(() => onRecovery(() => setRecovery(true)), [])
+  useEffect(() => onRecovery(() => setRecoveryTick(t => t + 1)), [])
+  // The mark must belong to the account that is signed in now.
+  const userId = session?.user?.id
+  // Read on every render: a new PASSWORD_RECOVERY bumps the tick and re-renders.
+  const recovery = isRecoveryActive(userId)
   useEffect(() => {
     if (authLoading) return
     const t = setTimeout(() => setGraceOver(true), GRACE_MS)
@@ -73,10 +77,15 @@ export default function ResetPasswordPage() {
         return
       }
       // Every other device and browser of this account must log in again.
-      await supabase.auth.signOut({ scope: 'others' }).catch(() => undefined)
+      const others = await supabase.auth.signOut({ scope: 'others' })
+        .catch(() => ({ error: new Error('offline') }))
       clearRecovery()
       const role = useAuthStore.getState().profile?.role
-      toast.success('Ο κωδικός άλλαξε. Οι άλλες συσκευές αποσυνδέθηκαν.', { duration: 4000 })
+      if (others.error) {
+        toast.success('Ο κωδικός άλλαξε. Αν έχεις συνδεθεί και σε άλλη συσκευή, αποσυνδέσου κι από εκεί.', { duration: 6000 })
+      } else {
+        toast.success('Ο κωδικός άλλαξε. Οι άλλες συσκευές αποσυνδέθηκαν.', { duration: 4000 })
+      }
       navigate(dashboardFor(role), { replace: true })
     } catch {
       setProblem('Δεν υπάρχει σύνδεση. Δοκίμασε ξανά.')

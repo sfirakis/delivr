@@ -11,7 +11,9 @@ import {
   dashboardFor,
   forgotOutcome,
   isValidEmail,
+  parseRecoveryMark,
   recoveryLinkError,
+  recoveryMatches,
   recoveryStillValid,
   resetRedirectUrl,
 } from "../src/lib/passwordReset.ts";
@@ -24,10 +26,29 @@ test("minimum password length is 10", () => {
   assert.equal(checkNewPassword("", ""), "short");
 });
 
-test("the e-mail link goes to /auth/reset on the same site", () => {
+test("the e-mail link goes to the fixed site URL, else the current origin", () => {
   assert.equal(RESET_PATH, "/auth/reset");
-  assert.equal(resetRedirectUrl("https://delivr-ten.vercel.app"), "https://delivr-ten.vercel.app/auth/reset");
-  assert.equal(resetRedirectUrl("http://localhost:5174/"), "http://localhost:5174/auth/reset");
+  // VITE_SITE_URL wins, also when the request comes from a preview deployment.
+  assert.equal(resetRedirectUrl("https://delivr-ten.vercel.app", "https://delivr-git-x.vercel.app"), "https://delivr-ten.vercel.app/auth/reset");
+  assert.equal(resetRedirectUrl(" https://delivr-ten.vercel.app/ ", "http://x"), "https://delivr-ten.vercel.app/auth/reset");
+  // Not set (local dev): the origin of the page.
+  assert.equal(resetRedirectUrl(undefined, "http://localhost:5174/"), "http://localhost:5174/auth/reset");
+  assert.equal(resetRedirectUrl("", "http://localhost:5174"), "http://localhost:5174/auth/reset");
+});
+
+test("the recovery mark only counts for the same account", () => {
+  const now = 1_800_000_000_000;
+  const mark = parseRecoveryMark(JSON.stringify({ at: now - 1000, uid: "user-a" }));
+  assert.deepEqual(mark, { at: now - 1000, uid: "user-a" });
+  assert.ok(recoveryMatches(mark, "user-a", now));
+  assert.ok(!recoveryMatches(mark, "user-b", now), "another account must not inherit the mark");
+  assert.ok(!recoveryMatches(mark, null, now));
+  assert.ok(!recoveryMatches(mark, "user-a", now + RECOVERY_TTL_MS), "expired");
+  // Old format (bare timestamp) or garbage is ignored.
+  assert.equal(parseRecoveryMark(String(now)), null);
+  assert.equal(parseRecoveryMark("{oops"), null);
+  assert.equal(parseRecoveryMark(JSON.stringify({ at: now })), null);
+  assert.equal(parseRecoveryMark(null), null);
 });
 
 test("same answer whether or not the address has an account", () => {

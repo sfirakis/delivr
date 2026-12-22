@@ -22,6 +22,7 @@ ctx.setDefaultTimeout(9000)
 const captured = { recover: [], updates: [], logouts: [] }
 let recoverStatus = 200
 let updateError = null
+let logoutStatus = 204
 
 const json = (route, body, status = 200) => route.fulfill({
   status, contentType: 'application/json',
@@ -48,6 +49,7 @@ await ctx.route('**/*.supabase.co/**', async route => {
   }
   if (url.includes('/auth/v1/logout')) {
     captured.logouts.push(url)
+    if (logoutStatus !== 204) return json(route, { code: logoutStatus, msg: 'unexpected failure' }, logoutStatus)
     return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' } })
   }
   if (url.includes('/auth/v1/user')) {
@@ -209,6 +211,7 @@ await step('A valid password is saved, other sessions are signed out, admin land
   await page.locator('#confirm-password').fill('a-brand-new-pass')
   await page.getByRole('button', { name: 'Αποθήκευση κωδικού' }).click()
   await page.waitForURL(u => new URL(u).pathname === '/admin')
+  await page.getByText('Οι άλλες συσκευές αποσυνδέθηκαν').waitFor()
   const sent = captured.updates.slice(before).at(-1)
   if (!sent || sent.password !== 'a-brand-new-pass') throw new Error('password not sent to /auth/v1/user')
   if (!captured.logouts.some(u => u.includes('scope=others'))) throw new Error('other sessions were not signed out')
@@ -222,6 +225,17 @@ await step('A link that lands on the home page (Site URL fallback) still opens t
   await fresh(`/${recoveryHash()}`)
   await page.waitForURL(u => new URL(u).pathname === '/auth/reset')
   await page.getByRole('heading', { name: 'Όρισε νέο κωδικό' }).waitFor()
+})
+
+await step('If signing out the other devices fails, the message does not claim it did', async () => {
+  logoutStatus = 500
+  await page.locator('#new-password').fill('another-new-pass')
+  await page.locator('#confirm-password').fill('another-new-pass')
+  await page.getByRole('button', { name: 'Αποθήκευση κωδικού' }).click()
+  await page.waitForURL(u => new URL(u).pathname === '/admin')
+  await page.getByText('αποσυνδέσου κι από εκεί').waitFor()
+  if (await page.getByText('Οι άλλες συσκευές αποσυνδέθηκαν').count()) throw new Error('claimed a sign-out that failed')
+  logoutStatus = 204
 })
 
 const realErrors = errors.filter(e =>

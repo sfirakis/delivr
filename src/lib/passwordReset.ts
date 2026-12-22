@@ -18,8 +18,15 @@ export const RECOVERY_TTL_MS = 60 * 60 * 1000
 /** Seconds the «Στείλε μου σύνδεσμο» button stays disabled after a request. */
 export const RESEND_COOLDOWN_S = 60
 
-export function resetRedirectUrl(origin: string): string {
-  return `${origin.replace(/\/+$/, '')}${RESET_PATH}`
+/**
+ * The link in the e-mail always points at the one production address
+ * (VITE_SITE_URL, e.g. https://delivr-ten.vercel.app) when it is set, so the
+ * Supabase allow-list holds exactly that URL + /auth/reset and never a
+ * *.vercel.app wildcard. Without it (local dev) the current origin is used.
+ */
+export function resetRedirectUrl(siteUrl: string | undefined | null, origin: string): string {
+  const base = (siteUrl ?? '').trim() || origin
+  return `${base.replace(/\/+$/, '')}${RESET_PATH}`
 }
 
 export function isValidEmail(email: string): boolean {
@@ -64,6 +71,22 @@ export function recoveryLinkError(hash: string, search: string): 'expired' | 'in
 /** Is a recovery marked at `markedAt` (ms) still usable at `now`? */
 export function recoveryStillValid(markedAt: number | null, now: number): boolean {
   return markedAt !== null && Number.isFinite(markedAt) && now - markedAt >= 0 && now - markedAt < RECOVERY_TTL_MS
+}
+
+export type RecoveryMark = { at: number; uid: string }
+
+export function parseRecoveryMark(raw: string | null): RecoveryMark | null {
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw)
+    if (v && typeof v.at === 'number' && typeof v.uid === 'string' && v.uid) return { at: v.at, uid: v.uid }
+  } catch { /* not ours */ }
+  return null
+}
+
+/** The mark counts only for the same account, within the link's 60 minutes. */
+export function recoveryMatches(mark: RecoveryMark | null, userId: string | null | undefined, now: number): boolean {
+  return !!mark && !!userId && mark.uid === userId && recoveryStillValid(mark.at, now)
 }
 
 /** After a new password: each role goes to its own dashboard. */

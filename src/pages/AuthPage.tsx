@@ -42,7 +42,7 @@ export default function AuthPage() {
     let outcome: 'sent' | 'offline'
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(form.email.trim(), {
-        redirectTo: resetRedirectUrl(window.location.origin),
+        redirectTo: resetRedirectUrl(import.meta.env.VITE_SITE_URL, window.location.origin),
       })
       outcome = forgotOutcome(error)
     } catch {
