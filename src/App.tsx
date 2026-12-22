@@ -1,8 +1,11 @@
 import { useEffect } from 'react'
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import LandingPage from '@/pages/LandingPage'
 import AuthPage    from '@/pages/AuthPage'
+import ResetPasswordPage from '@/pages/ResetPasswordPage'
+import { onRecovery, takeRecoveryRedirect } from '@/lib/recovery'
+import { RESET_PATH } from '@/lib/passwordReset'
 import TermsPage   from '@/pages/TermsPage'
 import MerchantApp from '@/merchant/MerchantApp'
 import DriverApp   from '@/driver/DriverApp'
@@ -36,8 +39,19 @@ function PhoneFrame({ children }: { children: React.ReactNode }) {
 export default function App() {
   const { initialize } = useAuthStore()
   const location = useLocation()
+  const navigate = useNavigate()
 
   useEffect(() => { initialize() }, [initialize])
+
+  // A reset e-mail link opens /auth/reset. If Supabase sent it elsewhere (the
+  // redirect URL not allowed → Site URL), still go to the «Νέος κωδικός» form.
+  useEffect(() => {
+    const go = () => {
+      if (takeRecoveryRedirect() && window.location.pathname !== RESET_PATH) navigate(RESET_PATH, { replace: true })
+    }
+    go()
+    return onRecovery(go)
+  }, [navigate])
 
   // Dashboards and the store link need the full viewport, not the phone frame.
   const fullWidth = ['/admin', '/merchant', '/driver', '/s/'].some(p => location.pathname.startsWith(p))
@@ -78,6 +92,7 @@ export default function App() {
         {/* Public shell */}
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/auth"  element={<AuthPage />} />
+        <Route path={RESET_PATH} element={<ResetPasswordPage />} />
 
         {/* An unknown URL is almost always a mistyped link, not a partner
             trying to sign in — send it home, never to /auth. */}

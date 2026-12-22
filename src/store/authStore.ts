@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
+import { clearRecovery } from '@/lib/recovery'
 import type { User, Session } from '@supabase/supabase-js'
 import type { Profile } from '@/types'
 
@@ -33,11 +34,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     set({ loading: false })
 
-    // Listen for auth changes
-    supabase.auth.onAuthStateChange(async (_event, session) => {
+    // Listen for auth changes. Never await a Supabase call inside this callback:
+    // auth-js runs it while holding its lock (e.g. during updateUser on the
+    // «Νέος κωδικός» page) and the query would wait for that lock forever.
+    supabase.auth.onAuthStateChange((_event, session) => {
+      // Another account in this tab: never show the previous one's profile/role.
+      if (get().user?.id !== session?.user?.id) set({ profile: null })
       set({ session, user: session?.user ?? null })
       if (session?.user) {
-        await get().fetchProfile()
+        setTimeout(() => { void get().fetchProfile() }, 0)
       } else {
         set({ profile: null })
       }
@@ -52,7 +57,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       .select('*')
       .eq('id', user.id)
       .single()
-    if (data) set({ profile: data })
+    // The answer may arrive after a sign-out or a switch to another account.
+    if (data && data.id === get().user?.id) set({ profile: data })
   },
 
   signUp: async (email, password, fullName) => {
@@ -67,6 +73,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signIn: async (email, password) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) throw error
+    // As before: the dashboard opens with the role already known.
+    await get().fetchProfile()
   },
 
   signInWithGoogle: async () => {
@@ -78,6 +86,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
+    clearRecovery()
     await supabase.auth.signOut()
     set({ user: null, session: null, profile: null })
   },

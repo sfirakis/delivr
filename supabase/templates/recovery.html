@@ -1,0 +1,20 @@
+<!-- Supabase Auth → Emails → Templates → «Reset Password» (22/12/2026).
+     Subject: Delivr: νέος κωδικός / Reset your password
+     Paste the body below into the dashboard; locally it is used through supabase/config.toml. -->
+<div style="font-family:Verdana,Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#1A1814">
+  <p style="font-size:20px;font-weight:bold;margin:0 0 16px">Delivr <span style="font-size:12px;font-weight:normal;color:#78776f">by ActionWeb</span></p>
+  <p style="font-size:14px;line-height:1.5;margin:0 0 16px">
+    Ζήτησες νέο κωδικό για τον λογαριασμό σου στο Delivr. Πάτησε το κουμπί για να ορίσεις νέο κωδικό.
+  </p>
+  <p style="margin:0 0 20px">
+    <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#FF4500;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 24px;border-radius:999px">Ορισμός νέου κωδικού</a>
+  </p>
+  <p style="font-size:13px;line-height:1.5;color:#55534d;margin:0 0 16px">
+    Ο σύνδεσμος ισχύει 60 λεπτά και μόνο μία φορά. Αν δεν το ζήτησες εσύ, αγνόησε αυτό το email: ο κωδικός σου δεν αλλάζει.
+  </p>
+  <hr style="border:0;border-top:1px solid #e5e3dc;margin:20px 0">
+  <p style="font-size:12px;line-height:1.5;color:#78776f;margin:0">
+    You asked to reset your Delivr password. <a href="{{ .ConfirmationURL }}" style="color:#FF4500">Choose a new password</a>.
+    The link works once, for 60 minutes. If you did not ask for it, ignore this e-mail.
+  </p>
+</div>
