@@ -49,9 +49,18 @@ serve(async (req) => {
       throw new Error(`Πληρωμή δεν ολοκληρώθηκε. Status: ${paymentIntent.status}`)
     }
 
-    // 2. Verify payment belongs to this user
-    if (paymentIntent.metadata.supabase_user_id !== user.id) {
+    // 2. Verify payment belongs to this user AND to this order, for its full amount
+    if (paymentIntent.metadata.supabase_user_id !== user.id || paymentIntent.metadata.order_id !== orderId) {
       throw new Error('Unauthorized payment')
+    }
+    const { data: due, error: dueError } = await supabaseAdmin
+      .from('orders')
+      .select('total, user_id')
+      .eq('id', orderId)
+      .single()
+    if (dueError || !due || due.user_id !== user.id) throw new Error('Η παραγγελία δεν βρέθηκε')
+    if (paymentIntent.currency !== 'eur' || paymentIntent.amount_received !== Math.round(Number(due.total) * 100)) {
+      throw new Error('Το ποσό της πληρωμής δεν ταιριάζει με την παραγγελία')
     }
 
     // 3. Update order status
