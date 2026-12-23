@@ -35,9 +35,10 @@ export default function TermsPage() {
           </section>
         ))}
 
-        <p className="flex items-center justify-center gap-1.5 text-[10px] text-ink-3 pt-2 pb-4">
+        <p className="flex items-center justify-center gap-1.5 text-[10px] text-ink-3 pt-2">
           {t('guest.poweredBy')} <DelivrLogo variant="full" size="xs" />
         </p>
+        <p className="text-center text-[10px] text-ink-3 pb-4">{t('terms.company')}</p>
       </div>
     </div>
   )
