@@ -10,7 +10,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { handleStripeWebhook, readConfig, type ApplyArgs } from '../_shared/planBilling.ts'
+import { handleStripeWebhook, readConfig, stripeCaller, type ApplyArgs } from '../_shared/planBilling.ts'
 
 serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 })
@@ -26,6 +26,7 @@ serve(async (req) => {
     signature: req.headers.get('stripe-signature'),
     cfg,
     nowSec: Math.floor(Date.now() / 1000),
+    stripe: cfg.secretKey ? stripeCaller(fetch, cfg.secretKey) : undefined,
     apply: async (a: ApplyArgs) => {
       const { data, error } = await admin.rpc('delivr_stripe_apply', {
         p_event_id: a.event_id, p_event_type: a.event_type, p_action: a.action,

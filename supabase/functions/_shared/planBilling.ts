@@ -171,6 +171,35 @@ function subscriptionPeriodEnd(sub: Obj): string | null {
   return isoFromUnix(sub?.current_period_end ?? sub?.items?.data?.[0]?.current_period_end ?? sub?.trial_end)
 }
 
+// ΔΟΥ (Greek tax office) asked on our Checkout next to the ΑΦΜ (tax_id_collection), so the document
+// can be a proper Greek invoice. CentralBilling reads the custom field `doy` on the 1st charge; the
+// webhook copies it and the company name into the subscription metadata for every renewal (same keys
+// as RentFlow). The ΑΦΜ stays on the Stripe customer (tax IDs), where renewals read it, so a VAT number
+// corrected later in the portal is never overridden by an old copy in metadata.
+export const TAX_OFFICE_FIELD = {
+  key: 'doy',
+  label: { type: 'custom', custom: 'ΔΟΥ (για τιμολόγιο)' },
+  type: 'text',
+  optional: true,
+  text: { maximum_length: 80 },
+}
+
+/** `doy` / `company` of a completed Delivr checkout for the subscription metadata, or null. */
+export function billingMetadataFromSession(s: Obj): Record<string, string> | null {
+  if (s?.metadata?.app !== STRIPE_APP || s?.mode !== 'subscription') return null
+  const cd: Obj = s.customer_details ?? {}
+  const taxIds: Obj[] = Array.isArray(cd.tax_ids) ? cd.tax_ids : []
+  // Only for a business purchase (with ΑΦΜ); otherwise a receipt in the buyer's name.
+  if (!taxIds.some(t => String(t?.value ?? '').trim() !== '')) return null
+  const out: Record<string, string> = {}
+  const fields: Obj[] = Array.isArray(s.custom_fields) ? s.custom_fields : []
+  const doy = String(fields.find(f => f?.key === TAX_OFFICE_FIELD.key)?.text?.value ?? '').trim()
+  if (doy) out.doy = doy.slice(0, 80)
+  const company = String(cd.business_name || cd.name || '').trim()
+  if (company) out.company = company.slice(0, 500)
+  return Object.keys(out).length ? out : null
+}
+
 export type Decision = { apply: ApplyArgs } | { ignore: string }
 
 export function decide(event: Obj, cfg: BillingConfig): Decision {
@@ -259,6 +288,8 @@ export async function handleStripeWebhook(opts: {
   cfg: BillingConfig
   nowSec: number
   apply: (args: ApplyArgs) => Promise<unknown>
+  /** Stripe REST for copying the invoice details to the subscription (optional: without it, skipped). */
+  stripe?: StripeCall
 }): Promise<HttpResult> {
   const { raw, signature, cfg } = opts
   if (!cfg.webhookSecret) return { status: 400, body: { error: 'webhook_not_configured' } }
@@ -270,17 +301,33 @@ export async function handleStripeWebhook(opts: {
 
   const d = decide(event, cfg)
   if ('ignore' in d) return { status: 200, body: { received: true, ignored: d.ignore } }
+  let result: unknown
   try {
-    const result = await opts.apply(d.apply)
-    return { status: 200, body: { received: true, result: result as Record<string, unknown> } }
+    result = await opts.apply(d.apply)
   } catch (err) {
     return { status: 500, body: { error: 'apply_failed', detail: String((err as Error)?.message ?? err) } }
   }
+  // Renewals are invoiced from the subscription metadata (CentralBilling): copy the ΔΟΥ / company
+  // given at checkout there. A Stripe error is reported, never a retry (the plan is already applied).
+  const type = String(event?.type ?? '')
+  if (opts.stripe && d.apply.subscription
+      && (type === 'checkout.session.completed' || type === 'checkout.session.async_payment_succeeded')) {
+    const meta = billingMetadataFromSession(event?.data?.object ?? {})
+    if (meta) {
+      try {
+        await opts.stripe('POST', `/v1/subscriptions/${encodeURIComponent(d.apply.subscription)}`, { metadata: meta },
+                           { timeoutMs: 8000 })   // a slow Stripe must not make the webhook late
+      } catch (err) {
+        console.error('stripe-webhook: invoice details not copied to the subscription', String((err as Error)?.message ?? err))
+      }
+    }
+  }
+  return { status: 200, body: { received: true, result: result as Record<string, unknown> } }
 }
 
 // ── Stripe REST (form-encoded) ──────────────────────────────────────────
 export type StripeCall = (method: 'GET' | 'POST', path: string, params?: Record<string, unknown>,
-                          opts?: { idempotencyKey?: string }) => Promise<Obj>
+                          opts?: { idempotencyKey?: string; timeoutMs?: number }) => Promise<Obj>
 
 /** Stripe's bracket form encoding: a[b][0][c]=v */
 export function formEncode(params: Record<string, unknown>): string {
@@ -312,6 +359,7 @@ export function stripeCaller(fetchImpl: typeof fetch, secretKey: string): Stripe
         ...(opts?.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
       },
       body: method === 'POST' ? body : undefined,
+      ...(opts?.timeoutMs ? { signal: AbortSignal.timeout(opts.timeoutMs) } : {}),
     })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(`stripe_${res.status}: ${json?.error?.code ?? json?.error?.type ?? 'error'}`)
@@ -416,6 +464,8 @@ export async function startCheckout(opts: {
     automatic_tax: cfg.automaticTax ? { enabled: true } : undefined,
     // ΑΦΜ → invoice instead of receipt; kept on the customer for renewals.
     tax_id_collection: { enabled: true },
+    // ΔΟΥ next to the ΑΦΜ (optional) → CentralBilling `doy`; copied to the subscription by the webhook.
+    custom_fields: [TAX_OFFICE_FIELD],
     customer_update: { name: 'auto', address: 'auto' },
     billing_address_collection: 'required',
     locale: 'el',
