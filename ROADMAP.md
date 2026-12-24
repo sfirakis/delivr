@@ -19,6 +19,10 @@
 
 ## 🎯 Τώρα — Open marketplace (2026-10-30)
 
+- 🔄 **23/12/2026 — Ασφάλεια εργαλείων build (branch `chore/security-deps`, PR ανοιχτό).** Vite 5 → 6.4 (κλείνει critical),
+  typescript-eslint 6 → 7, `npm audit fix`: 19 → 6 (0 high/critical· production ήδη 0). Διορθώθηκαν 2 τεστ: `test:db`
+  κοκκίνιζε από 1/12 (συνδρομή με `started_on` = σήμερα) και το `shop-flow` διάβαζε το καλάθι πριν σχεδιαστεί.
+
 - 🔄 **22/12/2026 — «Ξέχασα κωδικό» (branch `feat/password-reset`, PR ανοιχτό).** Στο `/auth` (κοινή
   σύνδεση admin/καταστημάτων/οδηγών) → email μέσω Supabase Auth (`resetPasswordForEmail`) → `/auth/reset`
   «Νέος κωδικός» (≥10 χαρακτήρες, `updateUser`, μετά `signOut({ scope: 'others' })`). Ίδιο μήνυμα είτε υπάρχει

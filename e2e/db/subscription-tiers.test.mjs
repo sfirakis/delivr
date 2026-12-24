@@ -85,10 +85,10 @@ await db.exec(`
           'Άγιος Νικόλαος', 'Άγιος Νικόλαος', 35.191, 25.721, 'commission', 8, 'payout');
 
   INSERT INTO store_users (store_id, user_id, role) VALUES ('${S1}', '${STAFF}', 'owner'), ('${S2}', '${OTHER}', 'owner');
-  INSERT INTO subscriptions (plan_id, party_type, party_id, status, price) VALUES
-    ('${P_PRO}', 'store', '${S2}', 'active', 29),
-    ('${P_PREM}', 'store', '${S3}', 'active', 79),
-    ('${P_HOST}', 'property', '30000000-0000-4000-8000-000000000001', 'active', 0);
+  INSERT INTO subscriptions (plan_id, party_type, party_id, status, price, started_on) VALUES
+    ('${P_PRO}', 'store', '${S2}', 'active', 29, '2026-10-01'),
+    ('${P_PREM}', 'store', '${S3}', 'active', 79, '2026-10-01'),
+    ('${P_HOST}', 'property', '30000000-0000-4000-8000-000000000001', 'active', 0, '2026-10-01');
 `)
 
 // ── 1. Applies ───────────────────────────────────────────────

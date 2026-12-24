@@ -186,6 +186,8 @@ await shot(`${OUT}/21-shop-cart-bar.png`)
 await step('Cart lists the line and the zone delivery fee', async () => {
   await page.getByRole('button', { name: /Το καλάθι σου/ }).click()
   await page.waitForURL('**/store/taverna-marina/cart', { timeout: 8000 })
+  // The URL changes before the cart is drawn (react-router 7): wait for the subtotal, then read.
+  await page.getByText(/37[,.]00/).first().waitFor({ timeout: 8000 }).catch(() => {})
   const body = await page.locator('body').innerText()
   if (!body.includes('Αρνί αντικριστό')) throw new Error('line missing')
   if (!body.includes('37,00') && !body.includes('37.00')) throw new Error('subtotal wrong')
