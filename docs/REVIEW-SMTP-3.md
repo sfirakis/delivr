@@ -1,5 +1,7 @@
 # Review 3: SMTP email μετά το rebase (fix/email-smtp @ d24af62)
 
+> Σημείωση (24/12/2026): η migration των claims λέγεται πλέον `021_order_email_claims.sql`. Η διεύθυνση υποστήριξης είναι η `020_support_email_delivr.sql` του master (live από 19/12). Οι αριθμοί 020/021 παρακάτω είναι οι παλιοί.
+
 Ανεξάρτητος έλεγχος, 20/11/2026. Βάση: `origin/master` 021f7e1. Προηγούμενη ελεγμένη
 έκδοση: `backup/email-smtp-pre-rebase` (01c7a04). Μόνο ανάγνωση, εκτός από αυτό το αρχείο.
 

@@ -16,7 +16,7 @@
 Branch: `fix/email-smtp` (πάνω στο τρέχον `master`). Λεπτομέρειες: `docs/EMAIL-SMTP.md`.
 
 ## 1. Πριν
-- Merge του `fix/email-smtp` στο `master` (PR). Build, lint και τα 17 tests του mailer είναι πράσινα.
+- Merge του `fix/email-smtp` στο `master` (PR). Build, lint και τα tests του mailer είναι πράσινα.
 - Backup του πίνακα `orders` και του `platform_settings` (ή snapshot της βάσης) στο Supabase
   project `ifgzciraogohycuvujip`.
 - Σημείωσε ποια έκδοση των `notify-order` και `send-notification` τρέχει σήμερα και τη
@@ -24,20 +24,19 @@ Branch: `fix/email-smtp` (πάνω στο τρέχον `master`). Λεπτομέ
   verification»). Χρειάζονται για το βήμα 4 και για το rollback.
 
 ## 2. Βάση (πρώτα αυτό)
-Τρέξε με τη σειρά:
-1. `supabase/migrations/020_order_email_claims.sql`: προσθέτει μόνο 2 κενές στήλες στο
-   `orders` (`store_email_claimed_at`, `guest_email_claimed_at`). Χωρίς αυτό, το νέο
-   `notify-order` δεν στέλνει τίποτα (γράφει `failed` στο `order_dispatch_log`).
-2. `supabase/migrations/021_support_email_delivr.sql`: βάζει
-   `platform_settings.support_email = 'delivr@actionweb.gr'` (σήμερα στο live είναι
-   `hello@auditbnb.com`, το mailbox άλλου προϊόντος). Αλλάζει μόνο κενή τιμή ή την παλιά
-   του AuditBnb, και μπορεί να τρέξει ξανά χωρίς πρόβλημα. **Πρέπει να έχει τρέξει πριν
-   μπουν τα secrets**, αλλιώς τα στοιχεία των πελατών πάνε στο AuditBnb.
+1. Τρέξε τη `supabase/migrations/021_order_email_claims.sql`: προσθέτει μόνο 2 κενές στήλες στο
+   `orders` (`store_email_claimed_at`, `guest_email_claimed_at`), μπορεί να τρέξει ξανά χωρίς
+   πρόβλημα. Χωρίς αυτή, το νέο `notify-order` δεν στέλνει τίποτα (γράφει `failed` στο
+   `order_dispatch_log`).
+2. Έλεγξε (μόνο ανάγνωση) ότι ισχύει η `020_support_email_delivr.sql`, που είναι στο `master`
+   και σύμφωνα με το ROADMAP live από 19/12:
+   `select support_email from platform_settings where id = 1;` → `delivr@actionweb.gr`.
+   **Πρέπει να ισχύει πριν μπουν τα secrets**: αν δείξει `hello@auditbnb.com`, τρέξε πρώτα την
+   020, αλλιώς τα στοιχεία των πελατών πάνε στο AuditBnb. Αν είναι κενό, δεν φεύγει κρυφό
+   αντίγραφο στην πλατφόρμα· βάλε τη διεύθυνση από τις ρυθμίσεις του admin.
 
-Έλεγχος: `select support_email from platform_settings where id = 1;` → `delivr@actionweb.gr`.
-
-Το `019_stripe_plan_billing.sql` δεν είναι τεχνική προϋπόθεση των 020/021. Είναι μόνο
-σειρά αρίθμησης: τα 020/021 δεν αγγίζουν τίποτα από το 019.
+Αρίθμηση (24/12/2026): το branch είχε δικές του 020 και 021. Η 020 του `master` καλύπτει την
+παλιά `021_support_email_delivr.sql`, που αφαιρέθηκε, και τα claims έγιναν 021.
 
 ## 3. Secrets (Supabase → Edge Functions → Secrets): ΜΟΝΟ μετά το γραπτό OK του George
 Μόνο τα ονόματα. Τις τιμές τις έχει ήδη το HQ από το mailbox. Ποτέ σε κώδικα ή αναφορά.
@@ -97,7 +96,7 @@ trigger της βάσης (migration 002) όμως στέλνει `current_setti
 2. Αν χρειάζεται και ο παλιός κώδικας: ξανά deploy των `notify-order` και `send-notification`
    από την προηγούμενη έκδοση του `master` (πριν το merge του `fix/email-smtp`), με την ίδια
    ρύθμιση JWT που είχαν.
-3. Οι στήλες της 020 και η τιμή της 021 μπορούν να μείνουν: δεν επηρεάζουν τον παλιό κώδικα.
+3. Οι στήλες της 021 και η τιμή της 020 μπορούν να μείνουν: δεν επηρεάζουν τον παλιό κώδικα.
 
 ## Γνωστό, σπάνιο
 Αν η function πέσει ανάμεσα στο claim και στην αποστολή, το claim μένει χωρίς γραμμή στο

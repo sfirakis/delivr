@@ -1,7 +1,7 @@
 # Email: SMTP (delivr@actionweb.gr)
 
 The two Edge Functions that send email, `notify-order` (new order to the store, hidden
-Bcc copy to `platform_settings.support_email` = `delivr@actionweb.gr` since migration 021,
+Bcc copy to `platform_settings.support_email` = `delivr@actionweb.gr` since migration 020,
 optional copy to the owner, confirmation to the guest) and `send-notification` (order status to the
 customer), send through **SMTP from the product mailbox `delivr@actionweb.gr`**, as the
 HQ decided on 17/11/2026. Resend is only a fallback, used when SMTP is not set and
@@ -23,9 +23,9 @@ already holds.
 | `SMTP_SECURE` | optional; when empty it is `true` for port 465 |
 
 Use port **465 (TLS)**. Supabase Edge blocks outbound ports 25 and 587.
-**Order of steps:** 1) apply migration `supabase/migrations/020_order_email_claims.sql`
+**Order of steps:** 1) apply migration `supabase/migrations/021_order_email_claims.sql`
 (adds two nullable columns to `orders`); 2) set the secrets; 3) redeploy `notify-order` and
-`send-notification` with this code. Without migration 020, `notify-order` sends nothing (it
+`send-notification` with this code. Without migration 021, `notify-order` sends nothing (it
 fails closed and logs `failed` with the reason in `order_dispatch_log`).
 
 `RESEND_API_KEY` / `RESEND_FROM` can stay empty. If both SMTP and Resend are set, SMTP wins.

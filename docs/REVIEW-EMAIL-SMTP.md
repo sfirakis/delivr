@@ -1,4 +1,4 @@
-> Note (20/11/2026): the claims migration called `019` below is now `020_order_email_claims.sql` (renamed in the rebase; `019` is Stripe plan billing).
+> Note (20/11/2026): the claims migration called `019` below is now `021_order_email_claims.sql` (renumbered twice; `019` is Stripe plan billing, `020` the support address).
 
 # Review: email via SMTP (commit ba64c21)
 
