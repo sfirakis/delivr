@@ -133,6 +133,18 @@
            placeholder:text-ink-3 font-body;
   }
 
+  /* A field on its own, without .input-wrapper, draws its own box.
+     :where() adds no specificity, so utilities (max-w-*, mt-*, !py-*) still win. */
+  .input-field:where(:not(.input-wrapper *)) {
+    @apply block w-full bg-surface-1 border border-ink-2/80 rounded-xl px-3.5 py-3
+           placeholder:text-ink-2 transition-colors duration-200;
+    min-width: 7.5rem;
+  }
+
+  .input-field:where(:not(.input-wrapper *)):focus {
+    @apply border-brand ring-1 ring-brand;
+  }
+
   .input-label {
     @apply block text-sm font-medium text-ink-2 mb-1.5 font-body;
   }
