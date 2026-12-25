@@ -189,7 +189,7 @@ export default function ModifierEditor({ itemId, itemName, storeId, onClose }: {
           {groups.map(g => (
             <div key={g.id} className="border border-surface-4 rounded-xl p-3">
               <div className="flex items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0 break-words">
                   <p className="font-bold text-sm text-ink-1">{g.name}</p>
                   <p className="text-[11px] text-ink-3">
                     {g.is_required ? 'Υποχρεωτική' : 'Προαιρετική'} ·{' '}
@@ -197,9 +197,9 @@ export default function ModifierEditor({ itemId, itemName, storeId, onClose }: {
                     {g.modifiers.length} επιλογές
                   </p>
                 </div>
-                <div className="flex gap-1">
-                  <button className="btn-icon" onClick={() => setDraft(g)}>✏️</button>
-                  <button className="btn-icon text-danger"
+                <div className="flex gap-1 flex-shrink-0">
+                  <button className="btn-icon" aria-label={`Επεξεργασία ομάδας ${g.name}`} onClick={() => setDraft(g)}>✏️</button>
+                  <button className="btn-icon text-danger" aria-label={`Διαγραφή ομάδας ${g.name}`}
                           onClick={() => { if (confirm(`Διαγραφή ομάδας «${g.name}»;`)) remove.mutate(g.id!) }}>
                     🗑
                   </button>
@@ -255,17 +255,22 @@ export default function ModifierEditor({ itemId, itemName, storeId, onClose }: {
             <p className="input-label">Επιλογές</p>
             <div className="space-y-2">
               {draft.modifiers.map((m, i) => (
-                <div key={i} className="flex gap-2 items-center">
-                  <TextInput className="flex-1" placeholder="Όνομα επιλογής" value={m.name}
+                // Phone: the name gets its own line; one line from sm up.
+                <div key={i} role="group" aria-label={`Επιλογή ${i + 1}`}
+                     className="flex flex-wrap sm:flex-nowrap gap-2 items-center rounded-xl border border-surface-4 p-2 sm:border-0 sm:p-0">
+                  <TextInput className="basis-full sm:basis-0" placeholder="Όνομα επιλογής" value={m.name}
+                             aria-label="Όνομα επιλογής"
                              onChange={e => setOption(i, { name: e.target.value })} />
-                  <TextInput className="w-28" type="number" step="0.10" placeholder="0.00" value={m.price}
+                  <TextInput className="w-24 min-w-0 flex-none" type="number" step="0.10" placeholder="0.00" value={m.price}
+                             aria-label="Επιπλέον τιμή σε ευρώ"
                              onChange={e => setOption(i, { price: Number(e.target.value) })} />
-                  <label className="flex items-center gap-1 text-[11px] text-ink-2 whitespace-nowrap">
+                  <label className="flex items-center gap-1.5 min-h-[44px] text-xs text-ink-2 whitespace-nowrap">
                     <input type="checkbox" className="accent-brand w-4 h-4" checked={m.is_default}
                            onChange={e => setOption(i, { is_default: e.target.checked })} />
                     προεπιλογή
                   </label>
-                  <button className="btn-icon text-danger"
+                  <button className="btn-icon text-danger flex-shrink-0 ml-auto sm:ml-0"
+                          aria-label={`Αφαίρεση επιλογής ${m.name || i + 1}`}
                           onClick={() => setDraft(d => d ? {
                             ...d, modifiers: d.modifiers.filter((_, x) => x !== i),
                           } : d)}>✕</button>
