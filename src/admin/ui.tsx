@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
+import { useDialog } from '@/hooks/useDialog'
 
 export function StatCard({ icon, label, value, sub, tone = 'default' }: {
   icon: string; label: string; value: ReactNode; sub?: string
@@ -76,19 +77,17 @@ export function Card({ title, action, children, className = '' }: {
 export function Modal({ title, onClose, children, wide = false }: {
   title: string; onClose: () => void; children: ReactNode; wide?: boolean
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const titleId = useId()
+  const ref = useDialog<HTMLDivElement>(onClose)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true">
+    <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId}
+         className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto outline-none">
       <div className="fixed inset-0 bg-black/40" onClick={onClose} />
       <div className={`relative bg-surface-1 rounded-2xl shadow-float w-full my-6 ${wide ? 'max-w-4xl' : 'max-w-2xl'}`}>
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-surface-4 sticky top-0 bg-surface-1 rounded-t-2xl z-10">
-          <h2 className="font-display font-bold text-lg">{title}</h2>
-          <button className="btn-icon" onClick={onClose} aria-label="Close">✕</button>
+          <h2 id={titleId} className="font-display font-bold text-lg">{title}</h2>
+          <button className="btn-icon" onClick={onClose} aria-label="Κλείσιμο">✕</button>
         </div>
         <div className="p-5">{children}</div>
       </div>

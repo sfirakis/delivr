@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { money, num } from '@/lib/format'
 import { useI18n } from '@/lib/i18n'
+import { countPicks, defaultPicks, maxPicks, minPicks, missingGroups, togglePick, type Picks } from '@/lib/modifiers'
+import { useDialog } from '@/hooks/useDialog'
 import { useGuestCart } from '@/guest/guestCart'
 import { QtyStepper } from '@/components/ui'
 import type { PublicMenuItem } from '@/lib/api'
@@ -111,12 +113,10 @@ export function ItemSheet({ item, storeId, storeName, onClose }: {
   const addItem = useGuestCart(s => s.addItem)
   const [qty, setQty] = useState(1)
   const [notes, setNotes] = useState('')
-  const [selected, setSelected] = useState<Record<string, boolean>>(() => {
-    const init: Record<string, boolean> = {}
-    for (const g of item.modifier_groups ?? [])
-      for (const m of g.modifiers) if (m.is_default) init[m.id] = true
-    return init
-  })
+  const [selected, setSelected] = useState<Picks>(() => defaultPicks(item.modifier_groups ?? []))
+  const [tried, setTried] = useState(0)
+  const uid = useId()
+  const ref = useDialog<HTMLDivElement>(onClose)
 
   const chosen = useMemo(() => {
     const out: { id: string; name: string; price: number }[] = []
@@ -128,51 +128,67 @@ export function ItemSheet({ item, storeId, storeName, onClose }: {
 
   const unit = num(item.price) + chosen.reduce((s, m) => s + m.price, 0)
 
-  const toggle = (groupId: string, modId: string, maxSelect: number) => {
-    setSelected(prev => {
-      const next = { ...prev }
-      if (next[modId]) { delete next[modId]; return next }
-      if (maxSelect === 1) {
-        const group = (item.modifier_groups ?? []).find(g => g.id === groupId)
-        for (const m of group?.modifiers ?? []) delete next[m.id]
-      }
-      next[modId] = true
-      return next
-    })
-  }
+  const missing = missingGroups(item.modifier_groups ?? [], selected)
+
+  // Pressed «Προσθήκη» with a required choice open: take the guest to it.
+  useEffect(() => {
+    if (!tried) return
+    ref.current?.querySelector<HTMLElement>('[data-missing] input')?.focus({ preventScroll: true })
+    ref.current?.querySelector('[data-missing]')?.scrollIntoView({ block: 'center' })
+  }, [tried, ref])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true">
+    <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={`${uid}-title`}
+         className="fixed inset-0 z-50 flex items-end justify-center outline-none">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative w-full max-w-[430px] bg-surface-1 rounded-t-3xl max-h-[88%] flex flex-col">
-        <div className="flex-shrink-0 pt-3 pb-2 flex justify-center">
+        {/* The close button stays in this row, so it never covers an option. */}
+        <div className="flex-shrink-0 relative h-14 pt-3 flex justify-center">
           <div className="w-10 h-1 rounded-full bg-surface-4" />
+          <button type="button" onClick={onClose} aria-label={t('common.close')}
+                  className="btn-icon absolute top-2 right-3">✕</button>
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 pb-4">
           <div className="text-5xl mb-2">{item.emoji ?? '🍽️'}</div>
-          <h3 className="font-display font-black text-xl text-ink-1">{item.name}</h3>
+          <h3 id={`${uid}-title`} className="font-display font-black text-xl text-ink-1">{item.name}</h3>
           {item.description && <p className="text-sm text-ink-2 mt-1">{item.description}</p>}
           <p className="font-display font-bold text-lg text-brand mt-2">{money(item.price, lang)}</p>
 
-          {(item.modifier_groups ?? []).map(group => (
-            <div key={group.id} className="mt-5">
-              <div className="flex items-baseline justify-between">
-                <p className="font-bold text-sm text-ink-1">{group.name}</p>
-                <span className="text-[11px] text-ink-3">
-                  {group.is_required ? t('common.required') : t('common.optional')}
+          {(item.modifier_groups ?? []).map(group => {
+            const min = minPicks(group)
+            const max = maxPicks(group)
+            const full = max > 1 && countPicks(group, selected) >= max
+            const isMissing = tried > 0 && missing.includes(group)
+            const gid = `${uid}-${group.id}`
+            return (
+            <div key={group.id} className="mt-5" role="group" data-missing={isMissing || undefined}
+                 aria-labelledby={`${gid}-name`} aria-describedby={isMissing ? `${gid}-rule ${gid}-err` : `${gid}-rule`}>
+              <div className="flex items-baseline justify-between gap-3">
+                <p id={`${gid}-name`} className="font-bold text-sm text-ink-1">{group.name}</p>
+                <span id={`${gid}-rule`} className="text-[11px] text-ink-2 flex-shrink-0">
+                  {min > 0 ? t('common.required') : t('common.optional')}
+                  {max < group.modifiers.length && !(max === 1 && min === 1) && ` · ${t('store.upTo')} ${max}`}
                 </span>
               </div>
+              {isMissing && (
+                <p id={`${gid}-err`} role="alert" className="text-xs font-semibold text-danger mt-1">
+                  {min > 1 ? `${t('store.chooseAtLeast')} ${min}` : t('store.chooseOne')}
+                </p>
+              )}
               <div className="mt-2 space-y-1.5">
                 {group.modifiers.map(m => (
                   <label key={m.id}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border cursor-pointer transition
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border transition
+                      ${full && !selected[m.id] ? 'opacity-50' : 'cursor-pointer'}
                       ${selected[m.id] ? 'border-brand bg-brand-50' : 'border-surface-4 bg-surface-1'}`}>
                     <input
-                      type={group.max_select === 1 ? 'radio' : 'checkbox'}
+                      // A radio cannot be unticked, so an optional choice is a checkbox.
+                      type={max === 1 && min === 1 ? 'radio' : 'checkbox'}
                       name={group.id}
                       checked={!!selected[m.id]}
-                      onChange={() => toggle(group.id, m.id, group.max_select)}
+                      disabled={full && !selected[m.id]}
+                      onChange={() => setSelected(prev => togglePick(group, prev, m.id))}
                       className="accent-brand w-4 h-4"
                     />
                     <span className="flex-1 text-sm text-ink-1">{m.name}</span>
@@ -183,7 +199,8 @@ export function ItemSheet({ item, storeId, storeName, onClose }: {
                 ))}
               </div>
             </div>
-          ))}
+            )
+          })}
 
           <div className="mt-5">
             <label className="input-label" htmlFor="item-notes">{t('store.itemNotes')}</label>
@@ -197,6 +214,7 @@ export function ItemSheet({ item, storeId, storeName, onClose }: {
           <button
             className="btn btn-primary btn-lg flex-1"
             onClick={() => {
+              if (missing.length) { setTried(n => n + 1); return }
               addItem(storeId, storeName, item, chosen, qty, notes.trim() || null)
               onClose()
             }}
