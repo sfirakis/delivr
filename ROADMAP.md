@@ -177,12 +177,11 @@
 
 ## Εκκρεμή (owner)
 
-- ⬜ **Edge secrets: `RESEND_API_KEY` + `RESEND_FROM`** — το μόνο που μένει
-  για να φύγει πραγματικό email. Χωρίς αυτά κάθε παραγγελία γράφει
-  `email: skipped` στο `order_dispatch_log` (0 απεσταλμένα ως τώρα).
-  Supabase → Edge Functions → Secrets.
+- ⬜ **Edge secrets `SMTP_*`** (delivr@actionweb.gr, όχι πια Resend), μετά το PR #15 και το
+  γραπτό OK του George. Χωρίς αυτά κάθε παραγγελία γράφει `email: skipped` στο
+  `order_dispatch_log`. Σειρά: `docs/SMTP-DEPLOY.md`.
 - ⬜ Έγκριση διαγραφής των 6 σκουπιδο-καταστημάτων Αθήνας (mojibake seed).
-- ⬜ Πραγματικά `order_email` στα καταστήματα (τώρα *@example.com).
+- ⬜ Πραγματικά `order_email` στα καταστήματα (τώρα *@example.com), **πριν** μπουν τα `SMTP_*`.
 
 ## Backlog (μετά το go-live)
 
