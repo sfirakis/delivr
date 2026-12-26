@@ -17,6 +17,9 @@
 --
 -- No table, row or price changes. Deploy the web app first: an older one
 -- shows these two errors as the generic message.
+-- Rollback: run again ONLY the delivr_place_order block of 018 (the whole file
+-- also rewrites plans and billing settings), then drop
+-- delivr_check_item_options.
 -- (021 belongs to the order email PR, #15. The two are independent.)
 
 CREATE OR REPLACE FUNCTION delivr_check_item_options(p_item_id UUID, p_modifier_ids JSONB)

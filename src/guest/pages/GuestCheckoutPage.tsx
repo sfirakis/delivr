@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import {
   getPropertyByCode, getPublicSettings, getStoresForProperty,
-  placeOrder, notifyOrder, ApiError,
+  placeOrder, notifyOrder, ApiError, isOptionsError,
 } from '@/lib/api'
 import { money, fullAddress } from '@/lib/format'
 import { useI18n, type TKey } from '@/lib/i18n'
@@ -32,6 +32,7 @@ export default function GuestCheckoutPage() {
   const [scheduleLater, setScheduleLater] = useState(false)
   const [scheduledAt, setScheduledAt] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const qc = useQueryClient()
   // A ref, not state: the cart clears synchronously and the guard must already be up.
   const submittedRef = useRef(false)
 
@@ -111,7 +112,11 @@ export default function GuestCheckoutPage() {
       // A rejected promo code should point at the field, not just flash a toast:
       // the guest can still send the order without it.
       if (e.code.startsWith('PROMO')) setPromoError(readable)
-      toast.error(readable)
+      if (isOptionsError(e)) {
+        // Drop the cached menu, or adding the item again would show the old options.
+        qc.removeQueries({ queryKey: ['store-menu', storeId] })
+        toast.error(readable, { duration: 8000 })
+      } else toast.error(readable)
       setSubmitting(false)
     }
   }

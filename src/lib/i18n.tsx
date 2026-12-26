@@ -536,7 +536,7 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
 
   const t = (key: TKey, vars?: Record<string, string | number>) => {
     let out: string = (dict[lang] as Record<string, string>)[key] ?? (dict.el as Record<string, string>)[key] ?? String(key)
-    if (vars) for (const [k, v] of Object.entries(vars)) out = out.replace(`{${k}}`, String(v))
+    if (vars) for (const [k, v] of Object.entries(vars)) out = out.replace(`{${k}}`, () => String(v))
     return out
   }
 
