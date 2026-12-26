@@ -106,7 +106,7 @@ export default function GuestCheckoutPage() {
     } catch (err) {
       const e = err as ApiError
       const key = `err.${e.code}` as TKey
-      const msg = t(key)
+      const msg = t(key, { item: e.detail ?? '' })
       const readable = msg.startsWith('err.') ? t('err.generic') : msg
       // A rejected promo code should point at the field, not just flash a toast:
       // the guest can still send the order without it.

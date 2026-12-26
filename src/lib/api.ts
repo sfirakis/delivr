@@ -230,6 +230,8 @@ const KNOWN_CODES = [
   'BAD_TRANSITION', 'FORBIDDEN',
   // Card in person — migration 018
   'CARD_NOT_ACCEPTED', 'BAD_PAYMENT',
+  // Product options — migration 022
+  'OPTION_REQUIRED', 'TOO_MANY_OPTIONS',
 ]
 
 function toApiError(error: { message?: string } | null): ApiError {

@@ -167,6 +167,8 @@ const dict = {
     'err.PROPERTY_REQUIRED': 'Η παραγγελία χρειάζεται διεύθυνση παράδοσης.',
     'err.CARD_NOT_ACCEPTED': 'Το κατάστημα δεν δέχεται κάρτα στην παράδοση. Διάλεξε μετρητά.',
     'err.BAD_PAYMENT': 'Διάλεξε τρόπο πληρωμής.',
+    'err.OPTION_REQUIRED': 'Λείπει υποχρεωτική επιλογή: {item}. Αφαίρεσέ το από το καλάθι και πρόσθεσέ το ξανά.',
+    'err.TOO_MANY_OPTIONS': 'Πάρα πολλές επιλογές: {item}. Αφαίρεσέ το από το καλάθι και πρόσθεσέ το ξανά.',
 
     // terms / privacy
     'terms.title': 'Όροι χρήσης & απόρρητο',
@@ -409,6 +411,8 @@ const dict = {
     'err.PROPERTY_REQUIRED': 'This order needs a delivery address.',
     'err.CARD_NOT_ACCEPTED': 'This store does not take cards on delivery. Please choose cash.',
     'err.BAD_PAYMENT': 'Please choose a payment method.',
+    'err.OPTION_REQUIRED': 'A required choice is missing: {item}. Remove it from the cart and add it again.',
+    'err.TOO_MANY_OPTIONS': 'Too many options: {item}. Remove it from the cart and add it again.',
 
     'terms.title': 'Terms & privacy',
     'terms.link': 'Terms & privacy',

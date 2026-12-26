@@ -110,7 +110,7 @@ export default function ShopCheckoutPage() {
     } catch (err) {
       const e = err as ApiError
       const key = `err.${e.code}` as TKey
-      const msg = t(key)
+      const msg = t(key, { item: e.detail ?? '' })
       const readable = msg.startsWith('err.') ? t('err.generic') : msg
       if (e.code.startsWith('PROMO')) setPromoError(readable)
       toast.error(readable)
