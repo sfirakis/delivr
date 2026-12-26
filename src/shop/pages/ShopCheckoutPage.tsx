@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { getPublicSettings, placeOrder, notifyOrder, ApiError } from '@/lib/api'
+import { getPublicSettings, placeOrder, notifyOrder, ApiError, isOptionsError } from '@/lib/api'
 import { money, fullAddress } from '@/lib/format'
 import { useI18n, type TKey } from '@/lib/i18n'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -33,6 +33,7 @@ export default function ShopCheckoutPage() {
   const [promoError, setPromoError] = useState<string | null>(null)
   const [payment, setPayment] = useState<PayMethod>('cash')
   const [submitting, setSubmitting] = useState(false)
+  const qc = useQueryClient()
   // A ref, not state: the cart clears synchronously and the guard must already be up.
   const submittedRef = useRef(false)
 
@@ -110,10 +111,14 @@ export default function ShopCheckoutPage() {
     } catch (err) {
       const e = err as ApiError
       const key = `err.${e.code}` as TKey
-      const msg = t(key)
+      const msg = t(key, { item: e.detail ?? '' })
       const readable = msg.startsWith('err.') ? t('err.generic') : msg
       if (e.code.startsWith('PROMO')) setPromoError(readable)
-      toast.error(readable)
+      if (isOptionsError(e)) {
+        // Drop the cached menu, or adding the item again would show the old options.
+        qc.removeQueries({ queryKey: ['store-menu', storeId] })
+        toast.error(readable, { duration: 8000 })
+      } else toast.error(readable)
       setSubmitting(false)
     }
   }

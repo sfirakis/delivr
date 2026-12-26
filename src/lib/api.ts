@@ -230,16 +230,20 @@ const KNOWN_CODES = [
   'BAD_TRANSITION', 'FORBIDDEN',
   // Card in person — migration 018
   'CARD_NOT_ACCEPTED', 'BAD_PAYMENT',
+  // Product options — migration 022
+  'OPTION_REQUIRED', 'TOO_MANY_OPTIONS',
 ]
+
+/** The cart no longer fits the item's options: the store changed them meanwhile. */
+export const isOptionsError = (e: ApiError) => e.code === 'OPTION_REQUIRED' || e.code === 'TOO_MANY_OPTIONS'
 
 function toApiError(error: { message?: string } | null): ApiError {
   const msg = error?.message ?? ''
-  for (const code of KNOWN_CODES) {
-    if (msg.includes(code)) {
-      const detail = msg.split(`${code}:`)[1]?.trim()
-      return new ApiError(code, detail)
-    }
-  }
+  // The code the message starts with wins: an item name in the detail could
+  // look like another code.
+  const head = msg.match(/^[A-Z_]+/)?.[0] ?? ''
+  const code = KNOWN_CODES.includes(head) ? head : KNOWN_CODES.find(c => msg.includes(c))
+  if (code) return new ApiError(code, msg.split(`${code}:`)[1]?.trim())
   return new ApiError('generic', msg)
 }
 
