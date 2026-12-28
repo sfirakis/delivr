@@ -1,8 +1,8 @@
 /**
  * Rules for the choices of one menu item («Μέγεθος», «Extras»…).
  * The store sets them in ModifierEditor and the item sheet applies them when an
- * item is added. The server does not check them: place_order only prices the
- * ids it gets, and a cart saved before this rule can still lack a choice.
+ * item is added. The server checks the same rule when the order is placed
+ * (delivr_check_item_options, migration 022). If one changes, change both.
  */
 export interface ModifierRules {
   id: string

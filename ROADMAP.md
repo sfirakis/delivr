@@ -19,6 +19,10 @@
 
 ## 🎯 Τώρα — Open marketplace (2026-10-30)
 
+- 🔄 **26/12/2026 — Υποχρεωτικές επιλογές και «έως Χ» και στον server (branch `fix/server-required-options`, PR ανοιχτό).**
+  Το #32 τα ελέγχει μόνο στην οθόνη. Migration `022_enforce_item_options`: η `delivr_place_order` απορρίπτει
+  με `OPTION_REQUIRED` / `TOO_MANY_OPTIONS`, με μήνυμα EL/EN. Τιμές ίδιες. ⬜ Για live: πρώτα το web, μετά η 022.
+
 - 🔄 **23/12/2026 — Ασφάλεια εργαλείων build (branch `chore/security-deps`, PR ανοιχτό).** Vite 5 → 6.4 (κλείνει critical),
   typescript-eslint 6 → 7, `npm audit fix`: 19 → 6 (0 high/critical· production ήδη 0). Διορθώθηκαν 2 τεστ: `test:db`
   κοκκίνιζε από 1/12 (συνδρομή με `started_on` = σήμερα) και το `shop-flow` διάβαζε το καλάθι πριν σχεδιαστεί.
