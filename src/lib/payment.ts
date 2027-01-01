@@ -36,3 +36,23 @@ export function paymentLabel(
   if (short) return l.short
   return service === 'pickup' ? l.pickup : l.delivery
 }
+
+/**
+ * What the driver does about money at the door. Cash and card are both collected
+ * in person (018), so only payment_status can say an order is already paid.
+ *   note      — under the total on the driver's card,
+ *   collected — what pressing «Παραδόθηκε» confirms; '' when nothing is due.
+ */
+export function driverPayment(
+  o: { payment_method: string; payment_status: string; delivery_type: string },
+  amount: string,
+): { note: string; collected: string } {
+  if (o.payment_status === 'paid') return { note: 'Πληρωμένο', collected: '' }
+  const label = `${paymentIcon(o.payment_method)} ${paymentLabel(o.payment_method, o.delivery_type)}`
+  const atDoor = o.payment_method === 'cash' || o.payment_method === 'card'
+  if (!atDoor || o.payment_status === 'refunded') return { note: label, collected: '' }
+  return {
+    note: `Εισπράττεις · ${label}`,
+    collected: ` · εισέπραξα ${amount}${o.payment_method === 'card' ? ' με κάρτα' : ''}`,
+  }
+}

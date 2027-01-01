@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { driverOrderAction, type DriverAction } from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
 import { money, dateTime, relativeMinutes, phoneE164, num, fullAddress } from '@/lib/format'
+import { driverPayment } from '@/lib/payment'
 import { Spinner, EmptyState } from '@/components/ui'
 import { Card, StatCard, StatusChip, Tabs } from '@/admin/ui'
 
@@ -53,6 +54,7 @@ function OrderCard({ order, onAction, busy }: {
   const addr = order.delivery_address
   const dest = fullAddress(order.properties?.address ?? addr?.street, addr?.area, addr?.city)
   const mine = !!order.driver_id
+  const pay = driverPayment(order, money(order.total))
 
   return (
     <div className="dash-card p-4">
@@ -68,11 +70,7 @@ function OrderCard({ order, onAction, busy }: {
         </div>
         <div className="text-right">
           <p className="font-display font-black text-lg">{money(order.total)}</p>
-          <p className="text-[11px] text-ink-3">
-            {order.payment_method === 'cash'
-              ? (order.payment_status === 'paid' ? 'Πληρωμένο' : '💶 Εισπράττεις')
-              : 'Πληρωμένο online'}
-          </p>
+          <p className="text-[11px] text-ink-3">{pay.note}</p>
         </div>
       </div>
 
@@ -134,7 +132,7 @@ function OrderCard({ order, onAction, busy }: {
         {mine && (order.status === 'on_the_way' || order.status === 'picked_up') && (
           <button className="btn btn-primary btn-md w-full" disabled={busy}
                   onClick={() => onAction('delivered')}>
-            ✓ Παραδόθηκε{order.payment_method === 'cash' ? ` · εισέπραξα ${money(order.total)}` : ''}
+            ✓ Παραδόθηκε{pay.collected}
           </button>
         )}
       </div>

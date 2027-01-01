@@ -13,6 +13,8 @@
 --     as the next step,
 --   * the client sends an order id and an action, nothing else. Timestamps, the
 --     order_events row and "cash is paid on delivery" are set here, as in 016.
+--     A pending card order (card at the door) also becomes paid on 'delivered',
+--     through the trigger trg_card_paid_on_delivery (018).
 --
 -- 'take' does not change the status, so it writes no order_events row: that
 -- table is the status timeline the customer sees on /t/<token>.

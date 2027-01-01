@@ -36,3 +36,31 @@ test('no change is an error, never a success', async () => {
 test('the driver app never writes to a table itself', () => {
   assert.doesNotMatch(read('../src/driver/DriverApp.tsx'), /\.(insert|update|upsert|delete)\(/)
 })
+
+// payment.ts has type-only imports, which the compiler drops.
+const payJs = ts.transpileModule(read('../src/lib/payment.ts'), { compilerOptions: { module: 'ESNext', target: 'ES2022' } }).outputText
+const { driverPayment } = await import(`data:text/javascript;base64,${Buffer.from(payJs).toString('base64')}`)
+const pay = (payment_method, payment_status) => driverPayment({ payment_method, payment_status, delivery_type: 'delivery' }, '14,00 €')
+
+test('unpaid cash and card at the door both tell the driver to collect', () => {
+  assert.deepEqual(pay('cash', 'pending'),
+    { note: 'Εισπράττεις · 💶 Μετρητά κατά την παράδοση', collected: ' · εισέπραξα 14,00 €' })
+  assert.deepEqual(pay('card', 'pending'),
+    { note: 'Εισπράττεις · 💳 Κάρτα κατά την παράδοση', collected: ' · εισέπραξα 14,00 € με κάρτα' })
+})
+
+test('«Πληρωμένο» comes only from the payment status', () => {
+  for (const m of ['cash', 'card', 'apple_pay']) {
+    assert.deepEqual(pay(m, 'paid'), { note: 'Πληρωμένο', collected: '' })
+    for (const s of ['pending', 'failed', 'refunded']) assert.doesNotMatch(pay(m, s).note, /Πληρωμένο/)
+  }
+  assert.equal(pay('card', 'refunded').collected, '')
+  assert.equal(pay('apple_pay', 'pending').collected, '')
+})
+
+test('the driver card uses that rule and never claims «online»', () => {
+  const app = read('../src/driver/DriverApp.tsx')
+  assert.match(app, /\{pay\.note\}/)
+  assert.match(app, /Παραδόθηκε\{pay\.collected\}/)
+  assert.doesNotMatch(app, /Πληρωμένο online/)
+})
