@@ -232,6 +232,8 @@ const KNOWN_CODES = [
   'CARD_NOT_ACCEPTED', 'BAD_PAYMENT',
   // Product options — migration 022
   'OPTION_REQUIRED', 'TOO_MANY_OPTIONS',
+  // Driver app — migration 023
+  'ALREADY_TAKEN',
 ]
 
 /** The cart no longer fits the item's options: the store changed them meanwhile. */
@@ -442,6 +444,21 @@ export const merchantSetOrderStatus = (orderId: string, action: string, prepMinu
     p_order_id: orderId, p_action: action,
     p_prep_minutes: prepMinutes ?? null, p_reason: reason ?? null,
   })
+
+export type DriverAction = 'take' | 'on_the_way' | 'delivered'
+
+/**
+ * Driver app (signed in): take an unassigned order, or move your own order one
+ * step. Everything else (who, when, cash paid) is decided by the server
+ * (migration 023).
+ */
+export const driverOrderAction = async (orderId: string, action: DriverAction) => {
+  const r = await rpc<{ ok: boolean; status: string } | null>('delivr_driver_order_action', {
+    p_order_id: orderId, p_action: action,
+  })
+  if (!r?.ok) throw new ApiError('generic', 'no change')
+  return r
+}
 
 // ============================================================
 // Store menu (public read via RLS)

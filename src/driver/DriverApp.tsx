@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { supabase } from '@/lib/supabase'
+import { driverOrderAction, type DriverAction } from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
 import { money, dateTime, relativeMinutes, phoneE164, num, fullAddress } from '@/lib/format'
 import { Spinner, EmptyState } from '@/components/ui'
@@ -31,6 +32,15 @@ interface DriverOrder {
 
 const SELECT = '*, stores(name,address,phone,lat,lng), properties(name,address,access_notes,lat,lng)'
 
+const DRIVER_ERRORS: Record<string, string> = {
+  ALREADY_TAKEN: 'Την πήρε άλλος διανομέας.',
+  BAD_TRANSITION: 'Η παραγγελία έχει ήδη αλλάξει κατάσταση.',
+  ORDER_CLOSED: 'Η παραγγελία έχει κλείσει.',
+  ORDER_NOT_FOUND: 'Η παραγγελία δεν βρέθηκε.',
+  FORBIDDEN: 'Δεν έχεις δικαίωμα για αυτή την παραγγελία.',
+  AUTH_REQUIRED: 'Συνδέσου ξανά.',
+}
+
 function mapsHref(lat: number | null | undefined, lng: number | null | undefined, fallback: string) {
   return lat && lng
     ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
@@ -38,7 +48,7 @@ function mapsHref(lat: number | null | undefined, lng: number | null | undefined
 }
 
 function OrderCard({ order, onAction, busy }: {
-  order: DriverOrder; busy: boolean; onAction: (patch: Record<string, unknown>) => void
+  order: DriverOrder; busy: boolean; onAction: (action: DriverAction) => void
 }) {
   const addr = order.delivery_address
   const dest = fullAddress(order.properties?.address ?? addr?.street, addr?.area, addr?.city)
@@ -111,23 +121,19 @@ function OrderCard({ order, onAction, busy }: {
       <div className="mt-3">
         {!mine && (
           <button className="btn btn-primary btn-md w-full" disabled={busy}
-                  onClick={() => onAction({ driver_id: 'self' })}>
+                  onClick={() => onAction('take')}>
             🙋 Ανάληψη παραγγελίας
           </button>
         )}
         {mine && order.status === 'ready' && (
           <button className="btn btn-primary btn-md w-full" disabled={busy}
-                  onClick={() => onAction({ status: 'on_the_way', picked_up_at: new Date().toISOString() })}>
+                  onClick={() => onAction('on_the_way')}>
             🛵 Παρέλαβα — ξεκινάω
           </button>
         )}
         {mine && (order.status === 'on_the_way' || order.status === 'picked_up') && (
           <button className="btn btn-primary btn-md w-full" disabled={busy}
-                  onClick={() => onAction({
-                    status: 'delivered',
-                    delivered_at: new Date().toISOString(),
-                    ...(order.payment_method === 'cash' ? { payment_status: 'paid' } : {}),
-                  })}>
+                  onClick={() => onAction('delivered')}>
             ✓ Παραδόθηκε{order.payment_method === 'cash' ? ` · εισέπραξα ${money(order.total)}` : ''}
           </button>
         )}
@@ -170,22 +176,15 @@ export default function DriverApp() {
   }, [user, qc])
 
   const act = useMutation({
-    mutationFn: async ({ id, patch }: { id: string; patch: Record<string, unknown> }) => {
-      const body: Record<string, unknown> = { ...patch, updated_at: new Date().toISOString() }
-      if (body.driver_id === 'self') body.driver_id = user!.id
-      const { error } = await supabase.from('orders').update(body).eq('id', id)
-      if (error) throw new Error(error.message)
-      if (typeof body.status === 'string') {
-        await supabase.from('order_events').insert({
-          order_id: id, status: body.status, actor: 'driver',
-        })
-      }
-    },
+    mutationFn: ({ id, action }: { id: string; action: DriverAction }) => driverOrderAction(id, action),
     onSuccess: () => {
       toast.success('Ενημερώθηκε')
       void qc.invalidateQueries({ queryKey: ['driver-orders', user?.id] })
     },
-    onError: (e) => toast.error((e as Error).message),
+    onError: (e) => {
+      toast.error(DRIVER_ERRORS[(e as Error).message] ?? 'Δεν έγινε η αλλαγή. Δοκίμασε ξανά.')
+      void qc.invalidateQueries({ queryKey: ['driver-orders', user?.id] })
+    },
   })
 
   if (!user) return null
@@ -269,7 +268,7 @@ export default function DriverApp() {
           )
           : list.map(o => (
             <OrderCard key={o.id} order={o} busy={act.isPending}
-                       onAction={patch => act.mutate({ id: o.id, patch })} />
+                       onAction={action => act.mutate({ id: o.id, action })} />
           ))}
       </div>
     </div>
