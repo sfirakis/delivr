@@ -445,6 +445,33 @@ export const merchantSetOrderStatus = (orderId: string, action: string, prepMinu
     p_prep_minutes: prepMinutes ?? null, p_reason: reason ?? null,
   })
 
+/** What the driver card shows of an order. Never the store or tracking token. */
+export interface DriverOrder {
+  id: string
+  order_number: string | null
+  status: string
+  delivery_type: string
+  guest_name: string | null
+  guest_phone: string | null
+  delivery_address: {
+    label?: string | null; street?: string | null; area?: string | null; city?: string | null
+    floor?: string | null; doorbell?: string | null; notes?: string | null
+    lat?: number | null; lng?: number | null
+  } | null
+  customer_notes: string | null
+  total: number
+  delivery_fee: number
+  payment_method: string
+  payment_status: string
+  driver_id: string | null
+  created_at: string
+  delivered_at: string | null
+  stores: { name: string; address: string; phone: string | null; lat: number | null; lng: number | null } | null
+}
+
+/** Driver app (signed in): your own open delivery orders and those of the last 24 hours (migration 024). */
+export const getDriverOrders = () => rpc<DriverOrder[]>('delivr_driver_orders')
+
 export type DriverAction = 'take' | 'on_the_way' | 'delivered'
 
 /**

@@ -44,7 +44,8 @@ npm run build                  # production build (πρέπει πάντα πρ�
   ποτέ table-level INSERT/UPDATE σε authenticated.
   Αλλαγές κατάστασης: `delivr_store_action` (token, `/s/<token>`) ή
   `delivr_merchant_set_order_status` (POS, migration 016) ή
-  `delivr_driver_order_action` (διανομέας, migration 023).
+  `delivr_driver_order_action` (διανομέας, migration 023). Ο διανομέας διαβάζει
+  ΜΟΝΟ με `delivr_driver_orders` (024): ποτέ `store_token` σε διανομέα.
 - `profiles.role`/`loyalty_points` αλλάζουν ΜΟΝΟ από service role (011a).
 - Το όριο παραγγελιών του πακέτου ΔΕΝ μπλοκάρει ποτέ παραγγελία· η αλλαγή
   πακέτου γίνεται μόνο από `delivr_apply_plan_upgrades()` (018) — ή, για

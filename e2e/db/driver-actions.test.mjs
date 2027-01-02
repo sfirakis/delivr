@@ -1,9 +1,10 @@
 /**
- * Migration 023 (driver order actions RPC) against a throwaway Postgres.
+ * Migrations 023 and 024 (driver order actions and reads) against a throwaway Postgres.
  *   1. why it exists: what /driver did before is refused by the database,
  *   2. only a driver can call it, and only on a free order or their own,
  *   3. one driver per order; only forward steps; same side effects as 016,
- *   4. direct writes stay blocked (011a) and visibility is unchanged (004).
+ *   4. direct writes stay blocked (011a) and 023 alone leaves visibility as in 004,
+ *   5. 024: a driver reads only the card's fields of their own orders, never store_token.
  *
  * PGlite has one connection, so the two drivers here press one after the other;
  * the row lock that covers a true tie is only checked to be in the function.
@@ -166,6 +167,96 @@ await step('After: direct writes are still refused, and a free order is still in
   assert(await seen() === 0, 'visible before')
   await act(D1, id, 'take')
   assert(await seen() === 1, 'not visible after')
+})
+
+// ── 024: reads ──────────────────────────────────────────────
+const list = uid => as(db, 'authenticated', uid, async () => (await one(`SELECT delivr_driver_orders() AS j`)).j)
+const direct = (uid, id) => as(db, 'authenticated', uid, async () =>
+  (await db.query(`SELECT store_token FROM orders WHERE id = $1`, [id])).rows)
+const setToken = id => db.query(`UPDATE orders SET store_token = 'tok-' || id, guest_email = 'g@test.local' WHERE id = $1`, [id])
+
+await step('Before 024: a driver reads store_token and can act as the store with it', async () => {
+  const id = await make({ status: 'confirmed', driver: D1 })
+  await setToken(id)
+  const [{ store_token }] = await direct(D1, id)
+  await as(db, 'anon', null, () => db.query(`SELECT delivr_store_action($1, 'reject')`, [store_token]))
+  assert((await row(id)).status === 'cancelled', 'the token did not work, so there was nothing to close')
+})
+await step('Before 024: on a database built from the files, anyone could join a store', async () => {
+  await as(db, 'authenticated', D2, () =>
+    db.query(`INSERT INTO store_users (store_id, user_id, role) VALUES ($1, $2, 'owner')`, [STORE, D2]))
+  await db.query(`DELETE FROM store_users WHERE user_id = $1`, [D2])
+})
+await step('024 applies, and is safe to run twice', async () => {
+  await applyFile(db, '024_driver_order_reads.sql'); await applyFile(db, '024_driver_order_reads.sql')
+})
+await step('024: nobody adds, changes or removes their own store membership; staff read it, admin writes it', async () => {
+  const add = (who, uid) => as(db, 'authenticated', who, () =>
+    db.query(`INSERT INTO store_users (store_id, user_id, role) VALUES ($1, $2, 'staff')`, [STORE, uid]))
+  for (const who of [D2, CUSTOMER]) await rejects(add(who, who), 'row-level security')
+  await as(db, 'authenticated', STAFF, () => db.query(`UPDATE store_users SET role = 'staff' WHERE user_id = $1`, [STAFF]))
+  await as(db, 'authenticated', STAFF, () => db.query(`DELETE FROM store_users WHERE user_id = $1`, [STAFF]))
+  const mine = await as(db, 'authenticated', STAFF, async () =>
+    (await db.query(`SELECT role FROM store_users WHERE user_id = $1`, [STAFF])).rows)
+  assert(mine.length === 1 && mine[0].role === 'owner', JSON.stringify(mine))
+  await add(ADMIN, CUSTOMER)
+  await db.query(`DELETE FROM store_users WHERE user_id = $1`, [CUSTOMER])
+})
+await step('024: a driver no longer reads orders, items or events directly', async () => {
+  const id = await make({ driver: D1 })
+  await db.query(`WITH m AS (INSERT INTO menu_items (store_id, name, price) VALUES ($2, 'Pita', 12) RETURNING id)
+    INSERT INTO order_items (order_id, menu_item_id, name, price, quantity, subtotal) SELECT $1, id, 'Pita', 12, 1, 12 FROM m`, [id, STORE])
+  await act(D1, id, 'on_the_way')
+  for (const q of ['orders WHERE id', 'order_items WHERE order_id', 'order_events WHERE order_id']) {
+    const { rows } = await as(db, 'authenticated', D1, () => db.query(`SELECT 1 FROM ${q} = $1`, [id]))
+    assert(rows.length === 0, q)
+    assert((await db.query(`SELECT 1 FROM ${q} = $1`, [id])).rows.length === 1, `${q}: nothing there to hide`)
+  }
+})
+await step('024: the list has only own recent deliveries and only the card fields', async () => {
+  const own = await make({ driver: D1 }), other = await make({ driver: D2 }), free = await make()
+  const pickup = await make({ type: 'pickup', driver: D1 }), old = await make({ status: 'delivered', driver: D1 })
+  const oldOpen = await make({ driver: D1 })
+  await setToken(own)
+  const address = { label: 'Villa', street: 'Οδός 5', area: 'Α', city: 'Β', floor: '1', doorbell: 'X', notes: 'Πόρτα', lat: 35.1, lng: 25.7 }
+  await db.query(`UPDATE orders SET delivery_address = $2 WHERE id = $1`,
+    [own, JSON.stringify({ ...address, postal_code: '72100', property_code: 'SECRET1' })])
+  await db.query(`UPDATE orders SET created_at = now() - interval '25 hours' WHERE id IN ($1, $2)`, [old, oldOpen])
+  const rows = await list(D1), ids = rows.map(r => r.id)
+  assert(ids.includes(own) && ids.includes(oldOpen), 'an own open order is missing')
+  for (const id of [other, free, pickup, old]) assert(!ids.includes(id), 'a foreign, free, pickup or old order is listed')
+  const o = rows.find(r => r.id === own)
+  assert(Object.keys(o).sort().join() === ['created_at', 'customer_notes', 'delivered_at', 'delivery_address', 'delivery_fee',
+    'delivery_type', 'driver_id', 'guest_name', 'guest_phone', 'id', 'order_number', 'payment_method', 'payment_status',
+    'status', 'stores', 'total'].join(), Object.keys(o).join())
+  assert(Object.keys(o.stores).sort().join() === 'address,lat,lng,name,phone' && o.stores.name === 'Souvlaki Corner', JSON.stringify(o.stores))
+  const sorted = a => JSON.stringify(Object.entries(a).sort(([x], [y]) => (x < y ? -1 : 1)))
+  assert(sorted(o.delivery_address) === sorted(address), JSON.stringify(o.delivery_address))
+  assert(!JSON.stringify(rows).includes('tok-') && Number(o.total) === 14, 'token leaked or wrong total')
+  const at = rows.map(r => Date.parse(r.created_at))
+  assert(at.every((t, i) => !i || at[i - 1] >= t), 'not newest first')
+})
+await step('024: take → the order is listed → on the way → delivered', async () => {
+  const id = await make()
+  const st = async () => (await list(D1)).find(r => r.id === id)?.status
+  assert(await st() === undefined, 'listed before')
+  await act(D1, id, 'take'); assert(await st() === 'ready', 'not listed')
+  await act(D1, id, 'on_the_way'); await act(D1, id, 'delivered')
+  assert(await st() === 'delivered', 'not in done')
+})
+await step('024: anon, no user, customer, staff and admin cannot call the list; no orders is []', async () => {
+  await rejects(as(db, 'anon', null, () => db.query(`SELECT delivr_driver_orders()`)), 'permission denied')
+  await rejects(list(null), 'AUTH_REQUIRED')
+  for (const who of [CUSTOMER, STAFF, ADMIN]) await rejects(list(who), 'FORBIDDEN')
+  await db.query(`UPDATE orders SET driver_id = $1 WHERE driver_id = $2`, [D1, D2])
+  assert(JSON.stringify(await list(D2)) === '[]', 'not an empty list')
+})
+await step('024: staff, admin and the customer still read the order; a driver on staff keeps staff access', async () => {
+  const id = await make({ driver: D1 })
+  for (const who of [STAFF, ADMIN, CUSTOMER]) assert((await direct(who, id)).length === 1, who)
+  assert((await direct(D2, id)).length === 0, 'D2 before')
+  await db.query(`INSERT INTO store_users (store_id, user_id, role) VALUES ($1, $2, 'staff')`, [STORE, D2])
+  assert((await direct(D2, id)).length === 1, 'staff driver lost access')
 })
 
 console.log(failed ? `\n${failed} failed, ${passed} passed` : `\nAll ${passed} driver-action DB checks passed`)

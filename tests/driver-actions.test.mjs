@@ -11,12 +11,20 @@ const src = read('../src/lib/api.ts').replace(/^import \{ supabase \} from '\.\/
 const js = ts.transpileModule(src, { compilerOptions: { module: 'ESNext', target: 'ES2022' } }).outputText
 let reply, calls = []
 globalThis.__supabase = { rpc: async (fn, args) => { calls.push({ fn, args }); return reply } }
-const { driverOrderAction } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
+const { driverOrderAction, getDriverOrders } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
 
 test('the client sends only the order id and the action', async () => {
   calls = []; reply = { data: { ok: true, status: 'delivered' }, error: null }
   await driverOrderAction('o1', 'delivered')
   assert.deepEqual(calls, [{ fn: 'delivr_driver_order_action', args: { p_order_id: 'o1', p_action: 'delivered' } }])
+})
+
+test('the driver list asks the RPC, sends nothing, and a refusal is an error', async () => {
+  calls = []; reply = { data: [{ id: 'o1' }], error: null }
+  assert.deepEqual(await getDriverOrders(), [{ id: 'o1' }])
+  assert.deepEqual(calls, [{ fn: 'delivr_driver_orders', args: {} }])
+  reply = { data: null, error: { message: 'FORBIDDEN' } }
+  await assert.rejects(getDriverOrders(), { message: 'FORBIDDEN' })
 })
 
 test('a refusal reaches the app as its code', async () => {
@@ -35,6 +43,10 @@ test('no change is an error, never a success', async () => {
 
 test('the driver app never writes to a table itself', () => {
   assert.doesNotMatch(read('../src/driver/DriverApp.tsx'), /\.(insert|update|upsert|delete)\(/)
+})
+
+test('the driver app reads only through the RPC, never the orders table', () => {
+  assert.doesNotMatch(read('../src/driver/DriverApp.tsx'), /supabase|store_token/)
 })
 
 // payment.ts has type-only imports, which the compiler drops.

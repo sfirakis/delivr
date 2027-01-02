@@ -20,7 +20,7 @@
 -- table is the status timeline the customer sees on /t/<token>.
 --
 -- Not changed: who can SEE an order. orders_store_read (004) shows a driver only
--- orders already assigned to them.
+-- orders already assigned to them. 024 replaces that read with an RPC; run both.
 --
 -- Additive only: no existing object is changed or dropped.
 -- Rollback: DROP FUNCTION delivr_driver_order_action(UUID, TEXT);
