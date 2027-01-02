@@ -1,35 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { supabase } from '@/lib/supabase'
+import { driverOrderAction, getDriverOrders, type DriverAction, type DriverOrder } from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
 import { money, dateTime, relativeMinutes, phoneE164, num, fullAddress } from '@/lib/format'
+import { driverPayment } from '@/lib/payment'
 import { Spinner, EmptyState } from '@/components/ui'
 import { Card, StatCard, StatusChip, Tabs } from '@/admin/ui'
 
-interface DriverOrder {
-  id: string
-  order_number: string | null
-  status: string
-  delivery_type: string
-  guest_name: string | null
-  guest_phone: string | null
-  delivery_address: Record<string, string> | null
-  customer_notes: string | null
-  total: number
-  delivery_fee: number
-  payment_method: string
-  payment_status: string
-  driver_id: string | null
-  created_at: string
-  delivered_at: string | null
-  estimated_ready_at: string | null
-  stores: { name: string; address: string; phone: string | null; lat: number | null; lng: number | null } | null
-  properties: { name: string; address: string; access_notes: string | null; lat: number | null; lng: number | null } | null
+const DRIVER_ERRORS: Record<string, string> = {
+  ALREADY_TAKEN: 'Την πήρε άλλος διανομέας.',
+  BAD_TRANSITION: 'Η παραγγελία έχει ήδη αλλάξει κατάσταση.',
+  ORDER_CLOSED: 'Η παραγγελία έχει κλείσει.',
+  ORDER_NOT_FOUND: 'Η παραγγελία δεν βρέθηκε.',
+  FORBIDDEN: 'Δεν έχεις δικαίωμα για αυτή την παραγγελία.',
+  AUTH_REQUIRED: 'Συνδέσου ξανά.',
 }
-
-const SELECT = '*, stores(name,address,phone,lat,lng), properties(name,address,access_notes,lat,lng)'
 
 function mapsHref(lat: number | null | undefined, lng: number | null | undefined, fallback: string) {
   return lat && lng
@@ -38,11 +25,12 @@ function mapsHref(lat: number | null | undefined, lng: number | null | undefined
 }
 
 function OrderCard({ order, onAction, busy }: {
-  order: DriverOrder; busy: boolean; onAction: (patch: Record<string, unknown>) => void
+  order: DriverOrder; busy: boolean; onAction: (action: DriverAction) => void
 }) {
   const addr = order.delivery_address
-  const dest = fullAddress(order.properties?.address ?? addr?.street, addr?.area, addr?.city)
+  const dest = fullAddress(addr?.street, addr?.area, addr?.city)
   const mine = !!order.driver_id
+  const pay = driverPayment(order, money(order.total))
 
   return (
     <div className="dash-card p-4">
@@ -58,11 +46,7 @@ function OrderCard({ order, onAction, busy }: {
         </div>
         <div className="text-right">
           <p className="font-display font-black text-lg">{money(order.total)}</p>
-          <p className="text-[11px] text-ink-3">
-            {order.payment_method === 'cash'
-              ? (order.payment_status === 'paid' ? 'Πληρωμένο' : '💶 Εισπράττεις')
-              : 'Πληρωμένο online'}
-          </p>
+          <p className="text-[11px] text-ink-3">{pay.note}</p>
         </div>
       </div>
 
@@ -83,17 +67,17 @@ function OrderCard({ order, onAction, busy }: {
 
         <div className="bg-surface-2 rounded-xl p-2.5">
           <p className="text-[11px] uppercase text-ink-3 font-bold">Παράδοση</p>
-          <p className="font-semibold">{order.properties?.name ?? addr?.label ?? order.guest_name}</p>
+          <p className="font-semibold">{addr?.label ?? order.guest_name}</p>
           <p className="text-ink-2 text-xs">{dest}</p>
           {(addr?.floor || addr?.doorbell) && (
             <p className="text-ink-3 text-[11px]">{[addr?.floor, addr?.doorbell].filter(Boolean).join(' · ')}</p>
           )}
-          {order.properties?.access_notes && (
-            <p className="text-ink-3 text-[11px] italic">{order.properties.access_notes}</p>
+          {addr?.notes && (
+            <p className="text-ink-3 text-[11px] italic">{addr.notes}</p>
           )}
           <div className="flex gap-2 mt-2">
             <a className="btn btn-secondary btn-sm flex-1"
-               href={mapsHref(order.properties?.lat, order.properties?.lng, dest)}
+               href={mapsHref(addr?.lat, addr?.lng, dest)}
                target="_blank" rel="noopener noreferrer">🗺️ Πλοήγηση</a>
             {order.guest_phone && (
               <a className="btn btn-secondary btn-sm" href={`tel:${phoneE164(order.guest_phone)}`}>📞</a>
@@ -111,24 +95,20 @@ function OrderCard({ order, onAction, busy }: {
       <div className="mt-3">
         {!mine && (
           <button className="btn btn-primary btn-md w-full" disabled={busy}
-                  onClick={() => onAction({ driver_id: 'self' })}>
+                  onClick={() => onAction('take')}>
             🙋 Ανάληψη παραγγελίας
           </button>
         )}
         {mine && order.status === 'ready' && (
           <button className="btn btn-primary btn-md w-full" disabled={busy}
-                  onClick={() => onAction({ status: 'on_the_way', picked_up_at: new Date().toISOString() })}>
+                  onClick={() => onAction('on_the_way')}>
             🛵 Παρέλαβα — ξεκινάω
           </button>
         )}
         {mine && (order.status === 'on_the_way' || order.status === 'picked_up') && (
           <button className="btn btn-primary btn-md w-full" disabled={busy}
-                  onClick={() => onAction({
-                    status: 'delivered',
-                    delivered_at: new Date().toISOString(),
-                    ...(order.payment_method === 'cash' ? { payment_status: 'paid' } : {}),
-                  })}>
-            ✓ Παραδόθηκε{order.payment_method === 'cash' ? ` · εισέπραξα ${money(order.total)}` : ''}
+                  onClick={() => onAction('delivered')}>
+            ✓ Παραδόθηκε{pay.collected}
           </button>
         )}
       </div>
@@ -140,52 +120,26 @@ export default function DriverApp() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { user, profile, signOut } = useAuthStore()
-  const [tab, setTab] = useState<'available' | 'mine' | 'done'>('available')
+  const [tab, setTab] = useState<'available' | 'mine' | 'done'>('mine')
   const [online, setOnline] = useState(true)
 
   const ordersQ = useQuery({
     queryKey: ['driver-orders', user?.id],
     enabled: !!user,
     refetchInterval: 20000,
-    queryFn: async () => {
-      const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
-      const { data, error } = await supabase
-        .from('orders').select(SELECT)
-        .eq('delivery_type', 'delivery')
-        .gte('created_at', since)
-        .order('created_at', { ascending: false })
-      if (error) throw new Error(error.message)
-      return (data ?? []) as unknown as DriverOrder[]
-    },
+    queryFn: getDriverOrders,
   })
 
-  useEffect(() => {
-    if (!user) return
-    const channel = supabase
-      .channel('driver-orders')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' },
-        () => qc.invalidateQueries({ queryKey: ['driver-orders', user.id] }))
-      .subscribe()
-    return () => { void supabase.removeChannel(channel) }
-  }, [user, qc])
-
   const act = useMutation({
-    mutationFn: async ({ id, patch }: { id: string; patch: Record<string, unknown> }) => {
-      const body: Record<string, unknown> = { ...patch, updated_at: new Date().toISOString() }
-      if (body.driver_id === 'self') body.driver_id = user!.id
-      const { error } = await supabase.from('orders').update(body).eq('id', id)
-      if (error) throw new Error(error.message)
-      if (typeof body.status === 'string') {
-        await supabase.from('order_events').insert({
-          order_id: id, status: body.status, actor: 'driver',
-        })
-      }
-    },
+    mutationFn: ({ id, action }: { id: string; action: DriverAction }) => driverOrderAction(id, action),
     onSuccess: () => {
       toast.success('Ενημερώθηκε')
       void qc.invalidateQueries({ queryKey: ['driver-orders', user?.id] })
     },
-    onError: (e) => toast.error((e as Error).message),
+    onError: (e) => {
+      toast.error(DRIVER_ERRORS[(e as Error).message] ?? 'Δεν έγινε η αλλαγή. Δοκίμασε ξανά.')
+      void qc.invalidateQueries({ queryKey: ['driver-orders', user?.id] })
+    },
   })
 
   if (!user) return null
@@ -243,9 +197,17 @@ export default function DriverApp() {
           <Card><p className="text-sm text-ink-2">Είσαι εκτός βάρδιας. Ενεργοποίησε τη διαθεσιμότητα για να αναλάβεις παραγγελίες.</p></Card>
         )}
 
-        {list.length === 0 && (
+        {ordersQ.isError && (
+          <Card><p role="alert" className="text-sm text-ink-2">
+            {(ordersQ.error as Error).message === 'FORBIDDEN'
+              ? 'Ο λογαριασμός σου δεν είναι λογαριασμός διανομέα.'
+              : 'Δεν φορτώθηκαν οι παραγγελίες. Γίνεται νέα προσπάθεια κάθε 20″.'}
+          </p></Card>
+        )}
+
+        {list.length === 0 && !ordersQ.isError && (
           <EmptyState emoji="🛵" title="Καμία παραγγελία εδώ"
-                      subtitle={tab === 'available' ? 'Θα εμφανιστούν μόλις τις επιβεβαιώσει το κατάστημα.' : undefined} />
+                      subtitle={tab === 'available' ? 'Προς το παρόν δεν εμφανίζονται εδώ ελεύθερες παραγγελίες. Όσες σου ανατεθούν είναι στο «Οι δικές μου».' : undefined} />
         )}
 
         {tab === 'done'
@@ -258,7 +220,7 @@ export default function DriverApp() {
                     <tr key={o.id}>
                       <td className="font-mono text-xs">{o.order_number}</td>
                       <td>{o.stores?.name}</td>
-                      <td className="text-ink-2">{o.properties?.name ?? o.guest_name}</td>
+                      <td className="text-ink-2">{o.delivery_address?.label ?? o.guest_name}</td>
                       <td className="font-semibold">{money(o.total)}</td>
                       <td className="text-xs text-ink-3">{dateTime(o.delivered_at)}</td>
                     </tr>
@@ -269,7 +231,7 @@ export default function DriverApp() {
           )
           : list.map(o => (
             <OrderCard key={o.id} order={o} busy={act.isPending}
-                       onAction={patch => act.mutate({ id: o.id, patch })} />
+                       onAction={action => act.mutate({ id: o.id, action })} />
           ))}
       </div>
     </div>
